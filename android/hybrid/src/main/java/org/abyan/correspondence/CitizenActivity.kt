@@ -1,0 +1,236 @@
+package org.abyan.correspondence
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+private val kinds=mapOf("complaint" to "شكوى","report" to "بلاغ خدمي","suggestion" to "مقترح")
+private val categories=mapOf("general" to "عام","service_delay" to "تأخر خدمة أو معاملة","sanitation" to "نظافة ومخلفات","water" to "مياه","roads" to "طرق وبنية تحتية","education" to "تعليم","health" to "صحة","conduct" to "سلوك موظف أو جهة")
+private val statuses=mapOf("received" to "تم الاستلام","processing" to "قيد المعالجة","awaiting_citizen" to "بانتظار استكمال البيانات","answered" to "تم الرد — بانتظار تأكيد الحل","closed" to "مغلق")
+private fun objects(a:JSONArray?)=if(a==null) emptyList() else List(a.length()){a.getJSONObject(it)}
+private fun JSONObject.text(key:String)=if(isNull(key))"" else optString(key)
+@Composable private fun Field(label:String,value:String,limit:Int,multiline:Boolean=false,keyboard:KeyboardType=KeyboardType.Text,changed:(String)->Unit){
+    OutlinedTextField(value,{if(it.length<=limit)changed(it)},Modifier.fillMaxWidth(),label={Text(label)},singleLine=!multiline,minLines=if(multiline)3 else 1,keyboardOptions=KeyboardOptions(keyboardType=keyboard),
+        colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Milk,unfocusedTextColor=Milk,focusedLabelColor=Accent,unfocusedLabelColor=Milk,focusedBorderColor=Accent,unfocusedBorderColor=Milk.copy(alpha=.6f),cursorColor=Accent))
+}
+@Composable private fun Choice(label:String,value:String,choices:Map<String,String>,changed:(String)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    Box{GlassButton("$label · ${choices[value]?:"اختر"}",Modifier.fillMaxWidth()){expanded=true}
+        DropdownMenu(expanded,{expanded=false}){choices.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={changed(id);expanded=false})}}}
+}
+
+class CitizenActivity:ComponentActivity(){
+    private val drafts by lazy{getSharedPreferences("private-citizen-drafts",MODE_PRIVATE)}
+    override fun onCreate(state:Bundle?){
+        super.onCreate(state)
+        val track=intent.data?.path=="/services/track"
+        val initialKind=if(intent.data?.getQueryParameter("kind")=="report")"report" else "complaint"
+        setContent{
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,LocalContentColor provides Milk){
+                Box(Modifier.fillMaxSize()){
+                    Landscape(false)
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        if(track)Tracking(intent.data?.getQueryParameter("reference").orEmpty()) else Submission(initialKind)
+                    }
+                }
+            }
+        }
+    }
+    @Composable private fun Submission(entry:String){
+        fun fresh()=JSONObject().put("kind",entry).put("category","general").put("submissionKey",UUID.randomUUID().toString()).toString()
+        var raw by rememberSaveable{mutableStateOf(drafts.getString(entry,null)?:fresh())}
+        val f=remember(raw){JSONObject(raw)}
+        val kind=f.getString("kind")
+        var reviewing by rememberSaveable{mutableStateOf(false)}
+        var busy by remember{mutableStateOf(false)}
+        var message by rememberSaveable{mutableStateOf("")}
+        var confirmDelete by remember{mutableStateOf(false)}
+        val scope=rememberCoroutineScope()
+        var offices by remember{mutableStateOf(emptyList<JSONObject>())}
+        var reload by remember{mutableIntStateOf(0)}
+        var optionError by remember{mutableStateOf(false)}
+        val files=objects(f.optJSONArray("files"))
+        fun update(k:String,v:Any){
+            val next=JSONObject(raw).put(k,v)
+            next.put("submissionKey",UUID.randomUUID().toString())
+            raw=next.toString()
+        }
+        fun persist(s:String){check(drafts.edit().putString(entry,s).commit()){"تعذّر حفظ المسودة على الجهاز."}}
+        LaunchedEffect(reload){
+            try{offices=objects(CitizenApi.json("options").getJSONArray("offices"));optionError=false}
+            catch(e:Exception){if(e is CancellationException)throw e;optionError=true}
+        }
+        val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+            try{
+                require(uris.size+files.size<=3){"الحد الأقصى ثلاثة مرفقات."}
+                val chosen=uris.map{uri->CitizenApi.fileMeta(contentResolver,uri).also{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}}
+                if(chosen.isNotEmpty())update("files",JSONArray(files+chosen))
+            }catch(e:Exception){message=e.message?:"تعذّر فتح المرفق."}
+        }
+        fun send(){
+            if(busy)return
+            busy=true;message=""
+            scope.launch{
+                try{
+                    val data=JSONObject(raw)
+                    persist(data.toString())
+                    if(data.text("reference").isEmpty()){
+                        val body=JSONObject(data.toString()).apply{remove("files");remove("latitude");remove("longitude");remove("accuracy")}
+                        if(data.text("latitude").isNotBlank()||data.text("longitude").isNotBlank()){
+                            val lat=data.text("latitude").toDoubleOrNull();val lon=data.text("longitude").toDoubleOrNull()
+                            require(lat!=null && lat in -90.0..90.0 && lon!=null && lon in -180.0..180.0){"تحقق من إحداثيات الموقع."}
+                            body.put("location",JSONObject().put("latitude",lat).put("longitude",lon).put("accuracy",data.text("accuracy").toDoubleOrNull()?:0.0))
+                        }
+                        if(kind!="complaint" || !data.optBoolean("sensitive")){body.remove("sensitive");body.remove("complainedOfficeId");body.remove("redactionTerms")}
+                        val reference=CitizenApi.json("submit",body).getString("reference")
+                        require(reference.isNotBlank())
+                        data.put("reference",reference);raw=data.toString();persist(raw)
+                    }
+                    val creds=JSONObject().put("reference",data.getString("reference")).put("phone",data.getString("phone"))
+                    val pending=data.optJSONArray("files")?:JSONArray()
+                    while(pending.length()>0){
+                        CitizenApi.upload(contentResolver,pending.getJSONObject(0),creds)
+                        pending.remove(0);data.put("files",pending);raw=data.toString();persist(raw)
+                    }
+                    DevicePush.account(applicationContext,"citizen",creds,false)
+                    message="تم استلام الطلب وجميع مرفقاته."
+                }catch(e:Exception){if(e is CancellationException)throw e;message=e.message?:"تعذّر إتمام الإرسال."}finally{busy=false}
+            }
+        }
+        BackHandler(busy||reviewing){if(!busy)reviewing=false}
+        GlassButton("العودة إلى الرئيسية"){if(!busy)finish()}
+        GlassPanel{
+            Text(if(f.text("reference").isNotEmpty())"تم استلام طلبك" else if(reviewing)"مراجعة الطلب قبل الإرسال" else "تقديم طلب أو شكوى",style=MaterialTheme.typography.headlineSmall)
+            if(message.isNotEmpty())Text(message,color=Accent)
+            if(busy){CircularProgressIndicator();Text("جارٍ الإرسال…")}
+            else if(f.text("reference").isNotEmpty()){
+                Text("رقم المتابعة: "+f.getString("reference"))
+                if(files.isNotEmpty())GlassButton("إعادة رفع المرفقات المتبقية · ${files.size}"){send()}
+                GlassButton("متابعة الطلب",primary=true){startActivity(Intent(this@CitizenActivity,CitizenActivity::class.java).setData(Uri.parse("$ORIGIN/services/track?reference="+Uri.encode(f.getString("reference")))))}
+                if(files.isEmpty())GlassButton("تقديم طلب آخر"){drafts.edit().remove(entry).apply();raw=fresh();reviewing=false;message=""}
+            }else if(reviewing){
+                Text(kinds[kind].orEmpty()+" · "+categories[f.text("category")]);Text(f.text("subject"));Text(f.text("details"));Text("رقم الجوال: "+f.text("phone"))
+                if(f.optBoolean("sensitive"))Text("شكوى ذات مراجعة مقيدة",color=Accent)
+                files.forEach{Text(it.getString("name"))}
+                Text("تُحفظ نسخة خاصة على الجهاز عند الإرسال لتستطيع إعادة المحاولة إذا انقطع الاتصال.")
+                GlassButton("تأكيد وإرسال",Modifier.fillMaxWidth(),true){send()};GlassButton("العودة للتعديل"){reviewing=false}
+            }else{
+                Choice("نوع الطلب",kind,kinds){update("kind",it)}
+                Choice("الفئة",f.text("category"),categories){update("category",it)}
+                Field("الموضوع",f.text("subject"),150){update("subject",it)}
+                Field("التفاصيل",f.text("details"),5000,true){update("details",it)}
+                Field("رقم الجوال",f.text("phone"),32,keyboard=KeyboardType.Phone){update("phone",it)}
+                val options=offices.associate{it.getString("id") to it.getString("nameAr")}
+                if(optionError)GlassButton("إعادة تحميل الجهات عند الاتصال"){reload++}
+                Choice("المديرية",f.text("districtId"),mapOf("" to "اختياري")+offices.filter{it.optString("category")=="directorate"}.associate{it.getString("id") to it.getString("nameAr")}){update("districtId",it)}
+                Choice("الجهة المقترحة",f.text("suggestedOfficeId"),mapOf("" to "اختياري")+options){update("suggestedOfficeId",it)}
+                if(kind=="complaint"){
+                    Row{Checkbox(f.optBoolean("sensitive"),{update("sensitive",it)});Text("طلب مراجعة مقيدة لشكوى حساسة")}
+                    if(f.optBoolean("sensitive")){
+                        Choice("الجهة المشكو منها",f.text("complainedOfficeId"),options){update("complainedOfficeId",it)}
+                        Field("بيانات تُحجب عن نسخة المراجعة",f.text("redactionTerms"),1000,true){update("redactionTerms",it)}
+                    }
+                }
+                var coords by rememberSaveable{mutableStateOf(f.text("latitude").isNotEmpty())}
+                GlassButton("إحداثيات الموقع (اختياري)"){coords=!coords}
+                if(coords){Field("خط العرض",f.text("latitude"),24){update("latitude",it)};Field("خط الطول",f.text("longitude"),24){update("longitude",it)};Field("دقة الموقع بالأمتار",f.text("accuracy"),12){update("accuracy",it)}}
+                files.forEachIndexed{i,file->GlassButton("إزالة "+file.getString("name")){update("files",JSONArray(files.filterIndexed{n,_->n!=i}))}}
+                if(files.size<3)GlassButton("إضافة مرفق · PDF أو صورة حتى 5 ميغابايت"){pick.launch(arrayOf("application/pdf","image/png","image/jpeg"))}
+                GlassButton("حفظ مسودة على الجهاز"){try{persist(raw);message="حُفظت المسودة على هذا الجهاز."}catch(e:Exception){message=e.message.orEmpty()}}
+                if(drafts.contains(entry))GlassButton("حذف المسودة"){confirmDelete=true}
+                GlassButton("مراجعة الطلب",Modifier.fillMaxWidth(),true){
+                    if(listOf("subject","details","phone").any{f.text(it).isBlank()})message="أدخل الموضوع والتفاصيل ورقم الجوال."
+                    else if(kind=="complaint"&&f.optBoolean("sensitive")&&f.text("complainedOfficeId").isBlank())message="اختر الجهة المشكو منها للحماية المقيدة."
+                    else{message="";reviewing=true}
+                }
+            }
+        }
+        if(confirmDelete)AlertDialog(onDismissRequest={confirmDelete=false},text={Text("حذف المسودة المحفوظة من جهازك؟")},confirmButton={TextButton(onClick={drafts.edit().remove(entry).apply();raw=fresh();confirmDelete=false;message="حُذفت المسودة."}){Text("حذف")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("إلغاء")}})
+    }
+    @Composable private fun Tracking(prefill:String){
+        var reference by rememberSaveable{mutableStateOf(prefill)}
+        var secret by remember{mutableStateOf("")}
+        var verified by remember{mutableStateOf<JSONObject?>(null)}
+        var result by remember{mutableStateOf<JSONObject?>(null)}
+        var note by rememberSaveable{mutableStateOf("")}
+        var message by remember{mutableStateOf("")}
+        var busy by remember{mutableStateOf(false)}
+        var file by remember{mutableStateOf<JSONObject?>(null)}
+        val scope=rememberCoroutineScope()
+        fun run(task:suspend ()->Unit){
+            if(busy)return
+            busy=true;message=""
+            scope.launch{try{task()}catch(e:Exception){if(e is CancellationException)throw e;message=e.message?:"تعذّر إتمام الطلب."}finally{busy=false}}
+        }
+        fun credentials():JSONObject{
+            val ref=reference.trim().uppercase(java.util.Locale.ROOT).map{if(it.isDigit())Character.digit(it,10).digitToChar() else it}.joinToString("")
+            require(ref.isNotEmpty()&&secret.isNotBlank()){"أدخل رقم الطلب وبيانات المتابعة."}
+            return JSONObject().put("reference",ref).put(if(ref.startsWith("CIT-"))"code" else "phone",secret.trim())
+        }
+        fun action(path:String,data:JSONObject){
+            val creds=verified?:return
+            run{
+                for(k in creds.keys())data.put(k,creds.getString(k))
+                result=CitizenApi.json(path,data);note="";message="حُدّثت حالة الطلب."
+            }
+        }
+        val saveFile=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+            val selected=file;val creds=verified
+            if(uri!=null && selected!=null && creds!=null)run{CitizenApi.download(contentResolver,uri,selected.getString("id"),creds);message="حُفظ المرفق في المكان المحدد."}
+        }
+        BackHandler(busy){}
+        GlassButton("العودة إلى الرئيسية"){if(!busy)finish()}
+        GlassPanel{
+            Text("متابعة طلب",style=MaterialTheme.typography.headlineSmall)
+            if(!busy){
+                Field("رقم الطلب",reference,28){reference=it;result=null;verified=null}
+                Field(if(reference.startsWith("CIT-",true))"رمز المتابعة السابق" else "رقم الجوال",secret,32,keyboard=if(reference.startsWith("CIT-",true))KeyboardType.Password else KeyboardType.Phone){secret=it;result=null;verified=null}
+                GlassButton("عرض حالة الطلب",Modifier.fillMaxWidth(),true){
+                    run{val creds=credentials();result=null;verified=null;result=CitizenApi.json("track",creds);verified=creds;DevicePush.account(applicationContext,"citizen",creds,false)}
+                }
+            }else CircularProgressIndicator()
+            if(message.isNotEmpty())Text(message,color=Accent)
+        }
+        val data=result?:return
+        GlassPanel{
+            Text(statuses[data.text("status")]?:data.text("status"),style=MaterialTheme.typography.titleLarge)
+            listOf("officeName" to "الجهة المسؤولة","updatedAt" to "آخر تحديث","deadline" to "الموعد المتوقع","nextStep" to "الخطوة التالية","reply" to "رد الجهة","proposalUpdate" to "تحديث المقترح").forEach{(key,label)->data.text(key).takeIf{it.isNotBlank()}?.let{Text("$label: $it")}}
+            objects(data.optJSONArray("timeline")).forEach{Text(it.text("label")+" · "+it.text("at").take(10))}
+            objects(data.optJSONArray("files")).forEach{attachment->
+                GlassButton("تنزيل "+attachment.text("name")){if(!busy){file=attachment;saveFile.launch(attachment.text("name"))}}
+            }
+            if(data.text("supplementRequest").isNotEmpty()){
+                Text(data.text("supplementRequest"));Field("بيانات الاستكمال",note,5000,true){note=it}
+                GlassButton("إرسال الاستكمال"){if(note.isNotBlank())action("supplement",JSONObject().put("text",note))}
+            }
+            if(data.optBoolean("canConfirm"))GlassButton("تأكيد حل الطلب"){action("feedback",JSONObject().put("action","confirm"))}
+            if(data.optBoolean("canReopen")){
+                Field("سبب استمرار المشكلة",note,2000,true){note=it}
+                GlassButton("إعادة فتح الطلب"){if(note.isNotBlank())action("feedback",JSONObject().put("action","reopen").put("text",note))}
+            }
+        }
+    }
+}

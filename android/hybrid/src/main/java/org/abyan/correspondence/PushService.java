@@ -36,7 +36,7 @@ public final class PushService extends FirebaseMessagingService {
         manager.createNotificationChannel(category);
         boolean newsScreen=isPublic || "test".equals(kind);
         if(isPublic)FeedWorker.Companion.refresh(this);
-        Intent intent = new Intent(this,newsScreen?NewsActivity.class:PortalActivity.class).setData(Uri.parse(PortalActivity.ORIGIN+path))
+        Intent intent = new Intent(this,newsScreen?NewsActivity.class:("citizen".equals(kind)?CitizenActivity.class:PortalActivity.class)).setData(Uri.parse(PortalActivity.ORIGIN+path))
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if(isPublic && hasId)intent.putExtra("article",id);
         PendingIntent open = PendingIntent.getActivity(this,0,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);

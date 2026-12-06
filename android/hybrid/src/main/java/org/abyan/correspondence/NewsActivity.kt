@@ -83,7 +83,11 @@ class NewsActivity: ComponentActivity(){
     override fun onResume(){super.onResume();FeedWorker.refresh(this);if(DevicePush.allowed(this))DevicePush.enqueue(this)}
     override fun onSaveInstanceState(out:Bundle){super.onSaveInstanceState(out);out.putString("article",target)}
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);target=intent.getStringExtra("article");FeedWorker.refresh(this)}
-    private fun service(path:String){startActivity(Intent(this,PortalActivity::class.java).setData(Uri.parse(ORIGIN+path)))}
+    private fun service(path:String){
+        val uri=Uri.parse(ORIGIN+path)
+        val screen=if(uri.path in setOf("/services/complaints/apply","/services/track"))CitizenActivity::class.java else PortalActivity::class.java
+        startActivity(Intent(this,screen).setData(uri))
+    }
     @Composable private fun Screen(){
         val dao=remember {FeedDatabase.get(this).feed()}
         val articles by remember{dao.articles()}.observeAsState(emptyList())

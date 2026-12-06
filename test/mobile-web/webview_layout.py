@@ -28,7 +28,10 @@ adb("shell","uiautomator","dump","/sdcard/home.xml")
 home=ET.fromstring(adb("shell","cat","/sdcard/home.xml"))
 if any(n.get("text")=="الخدمات" for n in home.iter("node")):
     tap_text("الخدمات")  # Previous reader-only APK.
-tap_text("متابعة طلب")
+if any(n.get("text")=="دخول الموظفين" for n in home.iter("node")):
+    tap_text("دخول الموظفين")
+else:
+    tap_text("متابعة طلب")
 for _ in range(45):
     sockets=adb("shell","cat","/proc/net/unix")
     match=re.search(r"@(webview_devtools_remote_\d+)",sockets)
