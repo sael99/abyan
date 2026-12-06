@@ -14,8 +14,8 @@ android {
         applicationId 'org.abyan.correspondence'
         minSdk 26
         targetSdk 35
-        versionCode (System.getenv('APP_VERSION_CODE') ?: '1').toInteger()
-        versionName System.getenv('APP_VERSION_NAME') ?: '1.0'
+        versionCode = (System.getenv('APP_VERSION_CODE') ?: '1').toInteger()
+        versionName = System.getenv('APP_VERSION_NAME') ?: '1.0'
     }
     signingConfigs {
         if (System.getenv('KEYSTORE_PATH')) {

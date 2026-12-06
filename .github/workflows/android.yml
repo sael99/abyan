@@ -60,4 +60,7 @@ jobs:
         with: { name: abyan-android, path: packages }
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/*/*.apk --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          apk=$(find packages -type f -name "*.apk" -print -quit)
+          test -f "$apk"
+          gh release create "$GITHUB_REF_NAME" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
