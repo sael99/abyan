@@ -2,7 +2,7 @@
     package="org.abyan.correspondence.demo" android:versionCode="1" android:versionName="0.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="منصة أبين (تجريبي)" android:debuggable="true"
+    <application android:icon="@drawable/abyan_icon" android:label="منصة أبين (تجريبي)" android:debuggable="true"
         android:allowBackup="false" android:networkSecurityConfig="@xml/network_security"
         android:theme="@android:style/Theme.Material.Light.NoActionBar" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true"

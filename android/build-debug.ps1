@@ -43,6 +43,8 @@ Set-Content -Encoding ascii "$work/res/xml/network_security.xml" @"
     </domain-config>
 </network-security-config>
 "@
+New-Item -ItemType Directory -Force "$work/res/drawable-nodpi" | Out-Null
+Copy-Item -Force "$PSScriptRoot/../public/abyan-icon.png" "$work/res/drawable-nodpi/abyan_icon.png"
 Run $aapt @('compile','--dir',"$work/res",'-o',"$work/resources.zip")
 Run $aapt @('link','-o',"$work/unsigned.apk",'-I',$androidJar,'--manifest',"$PSScriptRoot/AndroidManifest.xml","$work/resources.zip")
 Run $javac @('-encoding','UTF-8','--release','8','-classpath',$androidJar,'-d',"$work/classes","$work/BuildAddress.java","$PSScriptRoot/MainActivity.java")
