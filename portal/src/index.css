@@ -1,0 +1,15 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../shared/citizenUi.ts";
+
+@theme {
+  --font-sans: Tahoma, Arial, sans-serif;
+}
+
+body {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+@source "../../src/components/LetterVerificationModal.tsx";
+@source "../../src/components/OfficeBadge.tsx";
+@source "../../src/components/Citizen*.tsx";

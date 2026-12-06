@@ -1,0 +1,105 @@
+.public-focus.redesign.abyan-theme.abyan-local-identity {
+  --bronze-card: rgb(20 55 58 / .86);
+  --bronze-rail: #d6ebe8;
+  --bronze-ink: #123d43;
+  --bronze-amber: #c6f0a7;
+  --bronze-border: rgb(210 247 253 / .28);
+  background: #0c292c;
+  color: #f3fcff;
+}
+.abyan-local-identity .abyan-backdrop-image {
+  filter: saturate(.85);
+}
+.abyan-local-identity .abyan-backdrop::after {
+  background:
+    radial-gradient(ellipse at 15% 8%, rgb(143 203 225 / .60), transparent 48%),
+    radial-gradient(ellipse at 85% 88%, rgb(115 180 80 / .52), transparent 44%),
+    rgb(6 30 35 / .72);
+}
+.public-focus.redesign.abyan-theme.abyan-local-identity .ag-shell {
+  background: #183f4500;
+  border-color: #d2f7fd00;
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
+  box-shadow: 0 22px 56px #071f26a0, inset 0 1px 0 #e3faff00;
+}
+.bronze-sidebar, .bronze-drawer {
+  background: linear-gradient(160deg,#e6f4f5,#b9d9d2);
+}
+.bronze-nav-link { border-radius: 999px; }
+.bronze-nav-link:hover, .bronze-rail-toggle:hover, .bronze-drawer-header button:hover { background-color: #eefbfb; }
+.bronze-nav-link[aria-current="page"] {
+  color: #10393e;
+  background: #f4fcff;
+  box-shadow: inset 0 1px 0 #fff, 0 3px 10px #17454d30;
+}
+.public-focus.redesign.abyan-theme.abyan-local-identity .eyebrow { color: #c6f0a7; }
+.bronze-layout :is(a,button):focus-visible { outline-color: #80d4d8; }
+.public-focus.redesign.abyan-theme.abyan-local-identity :is(.utility-bar,.bronze-content .public-header,.announcements-band,.public-footer,.closing-cta) {
+  background: #12373c;
+  border-color: var(--bronze-border);
+}
+.public-focus.redesign.abyan-theme.abyan-local-identity :is(.section-heading>.text-link,.announcement-row .text-link,.announcements-band .text-link) {
+  color: #c6f0a7!important;
+}
+.public-focus.redesign.abyan-theme.abyan-local-identity :is(.quick-links>a,.home-office-links>a,.news-card,.announcement-row,.service-card,.paper-panel,.page-heading) {
+  background: linear-gradient(150deg,rgb(66 122 124 / .35),transparent 65%),var(--bronze-card);
+  border-color: var(--bronze-border);
+  box-shadow: inset 0 1px 0 #dffcff24, 0 6px 18px #051f252e;
+}
+.public-focus.redesign.abyan-theme.abyan-local-identity :is(.primary-button,.ag-primary) {
+  background: linear-gradient(100deg,#c8efa9,#97d9ca);
+  color: #133b34;
+  border: 1px solid #e2ffd29c;
+  border-radius: 999px;
+}
+.public-focus.redesign.abyan-theme.abyan-local-identity :is(.primary-button,.ag-primary):hover {
+  background: #dcf9c5;
+  color: #133b34;
+}
+.public-focus.redesign.abyan-theme.abyan-local-identity :is(.outline-button,.ag-secondary,.filter-tabs) {
+  background: rgb(64 124 134 / .48);
+  border-color: var(--bronze-border);
+  color: #f3fcff;
+}
+.bronze-menu-toggle { background: #d6ebe8; color: #123d43; }
+.lagoon-mobile-pills { display: none; }
+@media (max-width:760px) {
+  .public-focus.redesign.abyan-theme.abyan-local-identity .lagoon-mobile-pills {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 3px 10px;
+    scrollbar-width: thin;
+    scrollbar-color: #75aeb8 transparent;
+  }
+  .lagoon-mobile-pills .bronze-nav-link {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    background: rgb(111 173 189 / .30);
+    border: 1px solid #c8f5ff45;
+    color: #f3fcff;
+  }
+  .lagoon-mobile-pills .bronze-nav-link[aria-current="page"] { background: #f4fcff; color: #10393e; }
+  .lagoon-mobile-pills .bronze-link-label small { display:none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .public-focus.redesign.abyan-theme.abyan-local-identity { --bronze-card: #14373a; }
+  .public-focus.redesign.abyan-theme.abyan-local-identity .ag-shell { background:#183f45; }
+}
+
+.portal-menu-shortcuts {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 7px;
+  padding-block-start: 7px;
+  border-block-start: 1px solid #123d4330;
+}
+@media (max-width: 760px) {
+  .bronze-content > .bronze-menu-toggle {
+    margin-block: 5px 3px;
+    margin-inline-start: 5px;
+    padding-inline: 14px;
+    border-radius: 999px;
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "Office": {
+      "title": "Office",
+      "description": "Government office in Abyan Governorate",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9_-]+$" },
+        "nameAr": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "nameAr", "code"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Registered government employee with assigned office and role",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "officeId": { "type": "string", "maxLength": 64 },
+        "role": { "type": "string", "enum": ["manager", "clerk", "reader"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "displayName", "officeId", "role", "isActive"]
+    },
+    "Letter": {
+      "title": "Letter",
+      "description": "Official government correspondence document",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "referenceNumber": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 180 },
+        "body": { "type": "string", "maxLength": 12000 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 128 },
+        "sourceOfficeId": { "type": "string", "maxLength": 64 },
+        "originalDestinationOfficeId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["draft", "pending", "approved", "sent"] },
+        "receivedOffices": { "type": "array" },
+        "archivedOffices": { "type": "array" },
+        "returnNote": { "type": "string", "maxLength": 1000 },
+        "submittedAt": { "type": "string" },
+        "approvedAt": { "type": "string" },
+        "sentAt": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["referenceNumber", "title", "body", "authorUid", "sourceOfficeId", "originalDestinationOfficeId", "status"]
+    },
+    "Attachment": {
+      "title": "Attachment",
+      "description": "Official attachment metadata for a correspondence letter",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "fileType": { "type": "string", "enum": ["application/pdf", "image/png", "image/jpeg"] },
+        "fileSize": { "type": "number" },
+        "storagePath": { "type": "string", "maxLength": 512 },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "fileName", "fileType", "fileSize", "storagePath", "uploadedByUid"]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Immutable security and audit log event for official actions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "officeId": { "type": "string", "maxLength": 64 },
+        "performedByUid": { "type": "string", "maxLength": 128 },
+        "performedByName": { "type": "string", "maxLength": 128 },
+        "performedByRole": { "type": "string", "maxLength": 32 },
+        "action": { "type": "string", "maxLength": 64 },
+        "letterId": { "type": "string", "maxLength": 128 },
+        "letterReference": { "type": "string", "maxLength": 64 },
+        "timestamp": { "type": "string" },
+        "details": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["officeId", "performedByUid", "action", "timestamp"]
+    },
+    "Counter": {
+      "title": "Counter",
+      "description": "Atomic sequence counter for sequential letter reference numbering",
+      "type": "object",
+      "properties": {
+        "currentValue": { "type": "number" }
+      },
+      "required": ["currentValue"]
+    }
+  },
+  "firestore": {
+    "/offices/{officeId}": {
+      "schema": "Office",
+      "description": "Registry of government offices in Abyan"
+    },
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "Authorized government users with RBAC attributes"
+    },
+    "/letters/{letterId}": {
+      "schema": "Letter",
+      "description": "Official government letters and correspondences"
+    },
+    "/letters/{letterId}/attachments/{attachmentId}": {
+      "schema": "Attachment",
+      "description": "Attachments associated with a specific letter"
+    },
+    "/auditEvents/{eventId}": {
+      "schema": "AuditEvent",
+      "description": "Auditable log of actions performed by office personnel"
+    },
+    "/counters/{counterId}": {
+      "schema": "Counter",
+      "description": "Reference counters for official documents"
+    }
+  }
+}

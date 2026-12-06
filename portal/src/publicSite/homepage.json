@@ -1,0 +1,382 @@
+{
+  "revision": 16,
+  "sections": [
+    {
+      "id": "hero",
+      "visible": true,
+      "text": {
+        "eyebrow": "السلطة المحلية لمحافظة أبين",
+        "title": "أبين أولاً",
+        "description": "هيبةٌ تُصان، وتنميةٌ تُبنى.",
+        "note": "خدمات ومعلومات أقرب إليك",
+        "bottom": "بوابة أبين الرقمية",
+        "scrollLabel": "آخر الأخبار والإعلانات"
+      },
+      "image": null,
+      "items": [
+        {
+          "id": "report",
+          "title": "إرسال بلاغ",
+          "description": "",
+          "href": "/services/complaints/apply?kind=report",
+          "image": null
+        },
+        {
+          "id": "track",
+          "title": "متابعة بلاغ",
+          "description": "",
+          "href": "/services/track",
+          "image": null
+        }
+      ],
+      "sourceIds": []
+    },
+    {
+      "id": "quick",
+      "visible": true,
+      "text": {
+        "title": "الوصول السريع"
+      },
+      "image": null,
+      "items": [
+        {
+          "id": "report",
+          "title": "بلاغ خدمي",
+          "description": "أبلغ عن مشكلة خدمية وحدد موقعها عند الحاجة.",
+          "href": "/services/complaints/apply?kind=report",
+          "image": null
+        },
+        {
+          "id": "track",
+          "title": "لديك طلب سابق؟",
+          "description": "راجع الرد واستكمل المعلومات من مكان واحد.",
+          "href": "/services/track",
+          "image": null
+        }
+      ],
+      "sourceIds": []
+    },
+    {
+      "id": "news",
+      "visible": true,
+      "text": {
+        "eyebrow": "أخبار المحافظة",
+        "title": "آخر أخبار المحافظة",
+        "description": "الأخبار المنشورة في بوابة أبين الرقمية.",
+        "linkLabel": "جميع الأخبار",
+        "linkHref": "/news",
+        "empty": "لا توجد أخبار منشورة حالياً."
+      },
+      "image": null,
+      "items": [],
+      "sourceIds": []
+    },
+    {
+      "id": "announcements",
+      "visible": true,
+      "text": {
+        "eyebrow": "إعلانات",
+        "title": "الإعلانات والمواعيد المهمة",
+        "description": "اطّلع على الجهة المعلنة وتاريخ النشر والموعد النهائي عند وجوده.",
+        "linkLabel": "جميع الإعلانات",
+        "linkHref": "/announcements",
+        "empty": "لا توجد إعلانات منشورة حالياً."
+      },
+      "image": null,
+      "items": [],
+      "sourceIds": []
+    },
+    {
+      "id": "offices",
+      "visible": true,
+      "text": {
+        "eyebrow": "روابط مساندة",
+        "title": "ما الذي تبحث عنه؟",
+        "accent": "",
+        "description": "",
+        "linkLabel": "",
+        "linkHref": "/offices",
+        "centerTitle": "",
+        "centerText": ""
+      },
+      "image": null,
+      "items": [
+        {
+          "id": "services",
+          "title": "دليل الخدمات",
+          "description": "تعرّف إلى الخدمة ومتطلباتها.",
+          "href": "/services",
+          "image": null
+        },
+        {
+          "id": "offices",
+          "title": "المكاتب والمديريات",
+          "description": "اعرف الجهة المختصة ووسائل التواصل.",
+          "href": "/offices",
+          "image": null
+        },
+        {
+          "id": "help",
+          "title": "المساعدة والتواصل",
+          "description": "إرشادات وإجابات تساعدك على البدء.",
+          "href": "/contact",
+          "image": null
+        }
+      ],
+      "sourceIds": []
+    },
+    {
+      "id": "services",
+      "visible": false,
+      "text": {
+        "eyebrow": "مصممة حول احتياجك",
+        "title": "لكل خطوة، خدمة.",
+        "description": "",
+        "note": "الخدمات متاحة تدريجياً. تعرّف إلى حالة الخدمة ومتطلباتها قبل التقديم.",
+        "linkLabel": "جميع الخدمات",
+        "linkHref": "/services",
+        "empty": "لا توجد خدمات منشورة حالياً."
+      },
+      "image": null,
+      "items": [],
+      "sourceIds": []
+    },
+    {
+      "id": "steps",
+      "visible": false,
+      "text": {
+        "eyebrow": "خطوات واضحة",
+        "title": "من تقديم الطلب،",
+        "accent": "إلى متابعة الرد.",
+        "description": "ابدأ بالشكاوى والمقترحات المتاحة في النسخة الحالية.",
+        "linkLabel": "التعرّف إلى خدمة الشكاوى",
+        "linkHref": "/services/complaints"
+      },
+      "image": null,
+      "items": [
+        {
+          "id": "one",
+          "title": "تعرّف إلى الخدمة",
+          "description": "راجع المتطلبات والجهة المسؤولة وحالة إتاحة التقديم.",
+          "href": "",
+          "image": null
+        },
+        {
+          "id": "two",
+          "title": "قدّم طلبك",
+          "description": "أدخل الموضوع والتفاصيل ورقم الجوال، واحتفظ برقم الطلب.",
+          "href": "",
+          "image": null
+        },
+        {
+          "id": "three",
+          "title": "تابع واستكمل",
+          "description": "راجع حالة الطلب، وأضف المعلومات المطلوبة، واطّلع على الرد.",
+          "href": "",
+          "image": null
+        }
+      ],
+      "sourceIds": []
+    },
+    {
+      "id": "intro",
+      "visible": false,
+      "text": {
+        "eyebrow": "أبين، أقرب إليك",
+        "title": "المعلومة في متناولك.",
+        "accent": "والخدمة تبدأ من هنا.",
+        "description": "مساحة تجمع معلومات المحافظة وخدماتها وجهاتها؛ لتصل إلى ما تحتاجه، وتعرف خطوتك التالية، وتتواصل مع المكتب المختص."
+      },
+      "image": null,
+      "items": [
+        {
+          "id": "offices",
+          "title": "تعرّف إلى الجهات",
+          "description": "",
+          "href": "",
+          "image": null
+        },
+        {
+          "id": "services",
+          "title": "استكشف الخدمات",
+          "description": "",
+          "href": "",
+          "image": null
+        },
+        {
+          "id": "track",
+          "title": "تابع طلبك",
+          "description": "",
+          "href": "",
+          "image": null
+        }
+      ],
+      "sourceIds": []
+    },
+    {
+      "id": "faq",
+      "visible": false,
+      "text": {
+        "eyebrow": "قبل أن تبدأ",
+        "title": "أسئلة شائعة",
+        "description": ""
+      },
+      "image": null,
+      "items": [
+        {
+          "id": "tracking",
+          "title": "كيف أتابع طلبي؟",
+          "description": "افتح صفحة متابعة الطلب وأدخل رقم الطلب ورقم الجوال الذي استخدمته عند التقديم.",
+          "href": "",
+          "image": null
+        },
+        {
+          "id": "coming",
+          "title": "ماذا تعني علامة «قريباً»؟",
+          "description": "تعني أن معلومات الخدمة معروضة للتعريف، وأن التقديم غير متاح حتى اعتماد وتنفيذ مسارها.",
+          "href": "",
+          "image": null
+        },
+        {
+          "id": "supplement",
+          "title": "كيف أستكمل المعلومات الناقصة؟",
+          "description": "إذا طُلب منك استكمال بيانات، ستظهر الرسالة وخانة الرد ضمن صفحة متابعة الطلب نفسه.",
+          "href": "",
+          "image": null
+        },
+        {
+          "id": "office",
+          "title": "أين أجد معلومات المكتب المختص؟",
+          "description": "استخدم دليل المكاتب والمديريات للبحث عن الجهة والاطلاع على معلوماتها المنشورة.",
+          "href": "",
+          "image": null
+        }
+      ],
+      "sourceIds": []
+    },
+    {
+      "id": "cta",
+      "visible": false,
+      "text": {
+        "eyebrow": "نافذتك إلى المحافظة",
+        "title": "خطوتك القادمة،",
+        "accent": "تبدأ من هنا.",
+        "description": ""
+      },
+      "image": null,
+      "items": [
+        {
+          "id": "services",
+          "title": "استكشف الخدمات",
+          "description": "",
+          "href": "/services",
+          "image": null
+        },
+        {
+          "id": "contact",
+          "title": "تواصل معنا",
+          "description": "",
+          "href": "/contact",
+          "image": null
+        }
+      ],
+      "sourceIds": []
+    }
+  ],
+  "header": {
+    "id": "header",
+    "visible": true,
+    "text": {
+      "brand": "بوابة أبين الرقمية",
+      "subtitle": "السلطة المحلية لمحافظة أبين",
+      "utility": "الجمهورية اليمنية · السلطة المحلية بمحافظة أبين",
+      "badge": "نسخة تجريبية محلية",
+      "staff": "دخول الموظفين",
+      "search": "ما الخدمة التي تبحث عنها؟",
+      "track": "متابعة بلاغ",
+      "note": ""
+    },
+    "image": null,
+    "items": [
+      {
+        "id": "home",
+        "title": "الرئيسية",
+        "description": "",
+        "href": "/",
+        "image": null
+      },
+      {
+        "id": "reports",
+        "title": "البلاغات",
+        "description": "",
+        "href": "/services/complaints/apply?kind=report",
+        "image": null
+      },
+      {
+        "id": "news",
+        "title": "الأخبار",
+        "description": "",
+        "href": "/news",
+        "image": null
+      },
+      {
+        "id": "announcements",
+        "title": "الإعلانات",
+        "description": "",
+        "href": "/announcements",
+        "image": null
+      },
+      {
+        "id": "contact",
+        "title": "تواصل معنا",
+        "description": "",
+        "href": "/contact",
+        "image": null
+      }
+    ],
+    "sourceIds": []
+  },
+  "footer": {
+    "id": "footer",
+    "visible": true,
+    "text": {
+      "brand": "بوابة أبين الرقمية",
+      "description": "السلطة المحلية لمحافظة أبين · البلاغات والمعلومات والخدمات.",
+      "note": "نسخة تجريبية محلية؛ لم يُربط الدومين الرسمي.",
+      "copyright": "محافظة أبين · الجمهورية اليمنية",
+      "bottom": ""
+    },
+    "image": null,
+    "items": [
+      {
+        "id": "contact",
+        "title": "تواصل معنا",
+        "description": "",
+        "href": "/contact",
+        "image": null
+      },
+      {
+        "id": "about",
+        "title": "عن المحافظة",
+        "description": "",
+        "href": "/about",
+        "image": null
+      },
+      {
+        "id": "privacy",
+        "title": "الخصوصية والمساعدة",
+        "description": "",
+        "href": "/privacy",
+        "image": null
+      },
+      {
+        "id": "staff",
+        "title": "دخول الموظفين",
+        "description": "",
+        "href": "/staff",
+        "image": null
+      }
+    ],
+    "sourceIds": []
+  }
+}

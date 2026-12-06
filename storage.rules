@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // يمنع الوصول المباشر من المتصفح لجميع مرفقات المراسلات الحكومية
+    // التنزيل والرفع يتمان حصراً عبر نقاط النهاية المشفرة والمحمية في خادم التطبيق
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Abyan Firebase notifications
+After=network-online.target postgresql.service
+[Service]
+User=abyan-app
+Group=abyan-ops
+RuntimeDirectory=abyan-push
+RuntimeDirectoryMode=0750
+WorkingDirectory=/opt/abyan/push
+Environment=ABYAN_PACKAGE=/opt/abyan/correspondence-office-login/package.json
+Environment=ABYAN_POSTGRES_DATABASE=abyan_correspondence
+Environment=ABYAN_POSTGRES_HOST=/var/run/postgresql
+LoadCredential=firebase.json:/etc/abyan/firebase/abyan-fcm.json
+ExecStart=/opt/node-v26.13.0-linux-x64/bin/node service.mjs
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target

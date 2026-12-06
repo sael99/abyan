@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // منصة أبين للمراسلات الحكومية - معيار الأمان الصارم
+    // يمنع الوصول المباشر من المتصفح لجميع المستندات، حيث تتم كافة العمليات والتحققات عبر خادم التطبيق المعتمد بواسطة Firebase Admin SDK
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "منصة أبين للمراسلات الحكومية",
+  "description": "منظومة إلكترونية متكاملة لتبادل المراسلات والمخاطبات الرسمية بين مكاتب محافظة أبين وإداراتها بضوابط أمنية واعتمادات موثقة وسجل تدقيق شامل.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
