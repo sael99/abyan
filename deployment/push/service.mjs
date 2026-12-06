@@ -11,7 +11,7 @@ const messages=getMessaging(firebase);
 const app=express();
 app.use(express.json({limit:'5kb'}));
 async function subscribe(req,res){
- const {channel,token,reference,phone,code}=req.body??{};
+ const {channel,token,reference,phone,code,binding}=req.body??{};
  if(!['staff','citizen','operations','public'].includes(channel)||typeof token!=='string'|| !/^[\w:.-]{60,2048}$/.test(token))return res.sendStatus(400);
  if(req.method==='DELETE'){
    await pool.query('DELETE FROM push_devices WHERE token=$1 AND channel=$2',[token,channel]);return res.sendStatus(204);
@@ -31,6 +31,7 @@ async function subscribe(req,res){
  await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[token]);
  if(channel==='staff'||channel==='operations')await c.query('DELETE FROM push_devices WHERE token=$1 AND channel=$2 AND subject<>$3',[token,channel,subject]);
  const inserted=await c.query('INSERT INTO push_devices(token,channel,subject) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[token,channel,subject]);
+ if(typeof binding==="string" && /^[a-f0-9-]{36}$/.test(binding))await c.query("UPDATE push_devices SET binding=$4 WHERE token=$1 AND channel=$2 AND subject=$3",[token,channel,subject,binding]);
  if(inserted.rowCount)await c.query("INSERT INTO push_delivery(token,channel,subject,kind) VALUES($1,$2,$3,'test')",[token,channel,subject]);
  await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
@@ -56,12 +57,21 @@ if(existsSync(sock))unlinkSync(sock);
 internal.listen(sock,()=>chmodSync(sock,0o660));
 const labels={test:'اكتمل اختبار إشعارات أبين على جهازك',letter:'لديك مراسلة جديدة أو إحالة',citizen:'يوجد تحديث على طلبك',news:'نُشر خبر جديد في بوابة أبين',announcement:'نُشر إعلان جديد في بوابة أبين',operations:'أُسند إليك بلاغ'};
 async function deliver(){
- const {rows}=await pool.query('SELECT * FROM push_delivery WHERE due<=now() ORDER BY id LIMIT 40');
+ const {rows}=await pool.query(`SELECT d.*,p.binding,
+ CASE WHEN d.kind IN ('news','announcement') THEN coalesce(b.body#>>'{published,title}',a.body->>'title') END AS headline,
+ l.body->>'priority' AS letter_priority
+ FROM push_delivery d JOIN push_devices p USING(token,channel,subject)
+ LEFT JOIN abyan_documents b ON b.collection='portalBulletins' AND b.id=d.item_id AND d.kind IN ('news','announcement')
+ LEFT JOIN abyan_documents a ON a.collection='portalArticles' AND a.id=d.item_id AND a.body->>'status'='published' AND d.kind IN ('news','announcement')
+ LEFT JOIN abyan_documents l ON l.collection='letters' AND l.id=d.item_id AND d.kind='letter'
+ WHERE d.due<=now() ORDER BY d.id LIMIT 40`);
  for(const d of rows){
  try{
+ const urgent=d.kind==="operations" || ["urgent","top_urgent"].includes(d.letter_priority);
+ if(["news","announcement"].includes(d.kind) && d.item_id && !d.headline){await pool.query("DELETE FROM push_delivery WHERE id=$1",[d.id]);continue}
  const receipt=randomUUID();
  await pool.query('INSERT INTO push_receipts(receipt,channel,kind) VALUES($1,$2,$3)',[receipt,d.channel,d.kind]);
- await messages.send({token:d.token,data:{kind:d.kind,title:labels[d.kind],event:String(d.id),itemId:d.item_id || '',receipt},webpush:{headers:{TTL:'86400'}}});
+ await messages.send({token:d.token,data:{kind:d.kind,title:d.headline||labels[d.kind],binding:d.binding||'',priority:urgent?'urgent':'normal',event:String(d.id),itemId:d.item_id || '',receipt},android:{priority:urgent?'high':'normal',ttl:86400000},webpush:{headers:{TTL:'86400'}}});
  await pool.query('DELETE FROM push_delivery WHERE id=$1',[d.id]);
  }catch(e){
  if(['messaging/registration-token-not-registered','messaging/invalid-registration-token','messaging/invalid-argument'].includes(e.code))await pool.query('DELETE FROM push_devices WHERE token=$1',[d.token]);

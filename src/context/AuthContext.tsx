@@ -1,3 +1,4 @@
+import {notifyAndroid} from '../../shared/androidAccount';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { clientAuth, emulatorDemoPin, signInWithEmailAndPassword, signOut } from '../firebaseClient';
 import { AppUser, FirebaseStatusInfo } from '../types';
@@ -66,6 +67,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (token) {
         const profile = await fetchUserProfile(token);
         if (profile && profile.isActive) {
+          notifyAndroid({channel:'staff',session:token});
           setUser(profile);
         } else {
           sessionStorage.removeItem(TOKEN_KEY);
@@ -133,12 +135,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     sessionStorage.setItem(TOKEN_KEY, resolvedToken);
+    notifyAndroid({channel:'staff',session:resolvedToken});
     setToken(resolvedToken);
     setUser(profile);
     setLoading(false);
   };
 
   const logout = async () => {
+    notifyAndroid({channel:'staff',logout:true});
     try {
       if (postgresAuth && token) {
         await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });

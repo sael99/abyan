@@ -1,3 +1,4 @@
+import {notifyAndroid} from './androidAccount';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpLeft, Bell, ClipboardList, FileCheck2, FileText, LayoutDashboard, LogOut, Map, Repeat2, Shield, ChartNoAxesColumn } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
@@ -62,7 +63,7 @@ function App() {
   useEffect(() => {
     if (!token) return;
     let active = true;
-    api<Account>('/session').then(account => { if (active) setUser(account); }, () => { if (active) clearSession(); });
+    api<Account>('/session').then(account => { if (active) { setUser(account); notifyAndroid({channel:'operations',session:token}); } }, () => { if (active) clearSession(); });
     return () => { active = false; };
   }, [api, token]);
   function go(path: string) {
@@ -71,6 +72,7 @@ function App() {
     setQuery(window.location.search);
   }
   function clearSession() {
+    notifyAndroid({channel:'operations',logout:true});
     sessionStorage.removeItem(sessionKey);
     setUser(undefined);
     setToken('');

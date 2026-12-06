@@ -26,24 +26,9 @@ public final class PortalActivity extends MainActivity {
         if (FirebaseApp.initializeApp(this) != null) config = FirebaseRemoteConfig.getInstance();
         super.onCreate(state);
         if (config != null) {
-            applyIcon();
-            config.fetchAndActivate().addOnSuccessListener(this, changed -> applyIcon());
+            LauncherIcon.apply(this,config);
+            config.fetchAndActivate().addOnSuccessListener(this, changed -> LauncherIcon.apply(this,config));
         }
-    }
-    private void applyIcon() {
-        String variant = config.getString("launcher_icon");
-        String selected = "gold".equals(variant) ? ".Gold" : "mint".equals(variant) ? ".Mint" : ".Standard";
-        setLauncherEnabled(selected, true);
-        for (String alias : new String[]{".Standard", ".Gold", ".Mint"}) {
-            if (!alias.equals(selected)) setLauncherEnabled(alias, false);
-        }
-    }
-    private void setLauncherEnabled(String alias, boolean enabled) {
-        ComponentName component = new ComponentName(this, getPackageName() + alias);
-        PackageManager pm = getPackageManager();
-        int state = enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
-        if (pm.getComponentEnabledSetting(component) != state)
-            pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP);
     }
     private String notificationUrl(Intent intent) {
         Uri data = intent.getData();
@@ -62,6 +47,19 @@ public final class PortalActivity extends MainActivity {
     }
     @Override protected void configureBridge(WebView view) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        WebViewCompat.addWebMessageListener(view, "AbyanAccount", Collections.singleton(ORIGIN),
+            (sender,message,origin,mainFrame,reply)->{
+                if(!mainFrame || !ORIGIN.equals(origin.toString()) || sender.getUrl()==null)return;
+                String path=Uri.parse(sender.getUrl()).getPath();
+                try{
+                    org.json.JSONObject fields=new org.json.JSONObject(message.getData());
+                    String channel=fields.getString("channel");
+                    boolean matches=("staff".equals(channel) && path.startsWith("/correspondence/")) ||
+                        ("operations".equals(channel) && path.startsWith("/operations/")) ||
+                        ("citizen".equals(channel) && (path.startsWith("/citizen") || path.startsWith("/services/")));
+                    if(matches) DevicePush.account(getApplicationContext(),channel,fields,fields.optBoolean("logout",false));
+                }catch(org.json.JSONException ignored){}
+            });
         WebViewCompat.addWebMessageListener(view, "AbyanMobile", Collections.singleton(ORIGIN),
             (sender, message, origin, mainFrame, reply) -> {
                 if (!mainFrame || !ORIGIN.equals(origin.toString()) || !"/push/".equals(Uri.parse(sender.getUrl() == null ? "" : sender.getUrl()).getPath())) return;

@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS push_delivery (
  FOREIGN KEY(token,channel,subject) REFERENCES push_devices ON DELETE CASCADE
 );
 ALTER TABLE push_delivery ADD COLUMN IF NOT EXISTS item_id text;
+ALTER TABLE push_devices ADD COLUMN IF NOT EXISTS binding text;
 CREATE TABLE IF NOT EXISTS push_operations_seen (id text PRIMARY KEY, created timestamptz NOT NULL DEFAULT now());
 CREATE OR REPLACE FUNCTION abyan_queue_push() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE channel_name text; target text; event_kind text; item text := NEW.id;

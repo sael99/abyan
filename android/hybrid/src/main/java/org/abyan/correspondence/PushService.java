@@ -11,12 +11,13 @@ import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
 
 public final class PushService extends FirebaseMessagingService {
+    @Override public void onNewToken(String token) { if(DevicePush.INSTANCE.allowed(this)) DevicePush.INSTANCE.enqueue(this); }
     @Override public void onMessageReceived(RemoteMessage message) {
         Map<String,String> data = message.getData();
         String kind = data.get("kind"), id = data.get("itemId");
         String path;
         boolean hasId = id != null && id.matches("[a-zA-Z0-9_-]{1,160}");
-        if (kind == null) return;
+        if (kind == null || !DevicePush.accepts(this,kind,id,data.get("binding"))) return;
         switch (kind) {
             case "letter": path = "/correspondence/" + (hasId ? "?letter=" + id : ""); break;
             case "operations": path = "/operations/" + (hasId ? "incidents/" + id : ""); break;
@@ -27,12 +28,21 @@ public final class PushService extends FirebaseMessagingService {
             default: return;
         }
         NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("abyan", "إشعارات المنصة", NotificationManager.IMPORTANCE_DEFAULT));
-        Intent intent = new Intent(this,PortalActivity.class).setData(Uri.parse(PortalActivity.ORIGIN+path))
+        boolean isPublic="news".equals(kind)||"announcement".equals(kind);
+        boolean urgent="operations".equals(kind)||"urgent".equals(data.get("priority"));
+        String channel=urgent?"urgent_updates":isPublic?"public_news":"private_updates";
+        NotificationChannel category=new NotificationChannel(channel,urgent?"التكليفات والمراسلات العاجلة":isPublic?"أخبار وإعلانات أبين":"تحديثات الحساب",urgent?NotificationManager.IMPORTANCE_HIGH:NotificationManager.IMPORTANCE_DEFAULT);
+        category.enableVibration(urgent);
+        manager.createNotificationChannel(category);
+        boolean newsScreen=isPublic || "test".equals(kind);
+        if(isPublic)FeedWorker.Companion.refresh(this);
+        Intent intent = new Intent(this,newsScreen?NewsActivity.class:PortalActivity.class).setData(Uri.parse(PortalActivity.ORIGIN+path))
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if(isPublic && hasId)intent.putExtra("article",id);
         PendingIntent open = PendingIntent.getActivity(this,0,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification notification = new Notification.Builder(this,"abyan").setSmallIcon(R.drawable.notice)
-            .setContentTitle("منصة أبين").setContentText(data.get("title")).setContentIntent(open).setAutoCancel(true).build();
+        Notification notification = new Notification.Builder(this,channel).setSmallIcon(R.drawable.notice)
+            .setVisibility(isPublic?Notification.VISIBILITY_PUBLIC:Notification.VISIBILITY_PRIVATE)
+            .setContentTitle(isPublic?data.get("title"):"منصة أبين").setContentText(isPublic?("news".equals(kind)?"أخبار المحافظة":"إعلانات المحافظة"):data.get("title")).setContentIntent(open).setAutoCancel(true).build();
         if (manager.areNotificationsEnabled()) manager.notify(data.get("event"),1,notification);
     }
 }
