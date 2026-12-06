@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Check,
@@ -203,8 +204,8 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
     setTimeout(() => setCopied(false), 2000);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/85 backdrop-blur-sm flex justify-center p-3 sm:p-6 print:p-0 print:bg-white print:static">
+  return createPortal(
+    <div className="letter-preview-overlay fixed inset-0 z-50 overflow-y-auto bg-slate-900/85 backdrop-blur-sm flex justify-center p-3 sm:p-6 print:p-0 print:bg-white print:static">
       <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden print:shadow-none print:w-full print:max-w-none flex flex-col my-auto print:my-0">
         {/* Top Control Bar (Hidden during print) */}
         <div className="bg-slate-900 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 print:hidden border-b border-slate-800">
@@ -280,7 +281,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
         >
           <div>
             {/* Republic & Governorate Official Letterhead */}
-            <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5 text-sm">
+            <div className="letter-preview-head flex items-start justify-between border-b-2 border-slate-900 pb-5 text-sm">
               <div className="text-right space-y-1">
                 <p className="font-bold text-base text-slate-950">الجمهورية اليمنية</p>
                 <p className="font-medium text-slate-800">وزارة الإدارة المحلية</p>
@@ -416,7 +417,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
               </div> : <p className="text-xs text-slate-600">مرجع المراسلة {letter.referenceNumber}</p>}
 
               {/* Official Seal and Digital Signature */}
-              <div className="text-center min-w-[240px] space-y-1">
+              <div className="letter-preview-signature text-center min-w-[240px] space-y-1">
                 <p className="text-xs font-bold text-slate-800">
                   {letter.digitalSignature?.signerTitle || `مدير عام ${sourceOffice ? sourceOffice.nameAr : letter.sourceOfficeId}`}
                 </p>
@@ -464,6 +465,6 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
           </div>
         </div>
       </div>
-    </div>
+    </div>, document.body
   );
 };

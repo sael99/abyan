@@ -103,3 +103,9 @@
     border-radius: 999px;
   }
 }
+@media screen {
+  .citizen-embedded :is(form,fieldset,label,select,input,textarea,details),
+  .citizen-space, .citizen-space > * { min-inline-size: 0; max-inline-size: 100%; }
+  .citizen-embedded label, .citizen-embedded p { overflow-wrap: anywhere; }
+  .citizen-embedded input[type=file] { display: block; inline-size: 100%; }
+}

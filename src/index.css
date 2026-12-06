@@ -45,3 +45,4 @@
     position: static !important;
   }
 }
+@media print { body:has(> .letter-preview-overlay) > #root { display: none; } }

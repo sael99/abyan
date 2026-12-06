@@ -1,3 +1,4 @@
+import { ViewportDialog } from './ViewportDialog';
 import { AlertTriangle, X } from 'lucide-react';
 import React, { useState } from 'react';
 
@@ -49,7 +50,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <ViewportDialog label={title} close={() => { if (!loading) onCancel(); }}>
       <div className="relative w-full max-w-lg bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden text-right">
         <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
           <div className="flex items-center gap-2">
@@ -89,7 +90,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-3 p-4 bg-slate-50 border-t border-slate-100">
+        <div className="flex flex-wrap items-center justify-end gap-3 p-4 bg-slate-50 border-t border-slate-100">
           <button
             type="button"
             onClick={onCancel}
@@ -108,6 +109,6 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </ViewportDialog>
   );
 };

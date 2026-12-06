@@ -149,3 +149,9 @@ progress { width: 100%; accent-color: var(--green); }
 .satellite-caption-water { color: #a9e7ff; }
 .satellite-caption-road { color: #ffe2a3; font-size: 12px; }
 .satellite-enhanced .satellite-imagery { filter: contrast(1.18) saturate(1.08); }
+@media screen {
+  .workspace, .content, .panel, .table-scroll, form label, form :is(input,textarea,select) { min-inline-size: 0; max-inline-size: 100%; }
+  fieldset { grid-template-columns: minmax(0, 1fr); }
+  .table-scroll { overscroll-behavior-inline: contain; }
+  .page-heading, .section-heading, .profile { overflow-wrap: anywhere; }
+}

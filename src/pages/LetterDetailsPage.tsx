@@ -1,3 +1,4 @@
+import { ViewportDialog } from '../components/ViewportDialog';
 import {
   AlertCircle,
   Archive,
@@ -959,7 +960,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
 
       {/* نافذة إحالة واردة لمكتب إضافي */}
       {modalType === 'forward' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <ViewportDialog label="إحالة المراسلة إلى مكتب إضافي" close={() => { if (!actionLoading) setModalType(null); }}>
           <div className="w-full max-w-md bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden text-right p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">إحالة المراسلة إلى مكتب إضافي</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
@@ -999,7 +1000,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </ViewportDialog>
       )}
 
       {/* نافذة تأكيد الأرشفة */}

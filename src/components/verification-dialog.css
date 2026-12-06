@@ -1,0 +1,24 @@
+dialog.viewport-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: clamp(8px, 2vw, 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #172534;
+  background: transparent;
+}
+.viewport-dialog[open] { display: flex; }
+.viewport-dialog::backdrop { background: rgb(12 30 35 / 82%); }
+.viewport-dialog > div { flex: 0 1 100%; min-inline-size: 0; margin: auto; overflow-wrap: anywhere; }
+@media screen and (max-width: 430px) {
+  .verification-search { flex-direction: column; }
+  .verification-search button { justify-content: center; }
+  .viewport-dialog > div > .p-6 { padding: 1rem; }
+}

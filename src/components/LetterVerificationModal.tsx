@@ -1,3 +1,4 @@
+import { ViewportDialog } from './ViewportDialog';
 import { AlertCircle, CheckCircle2, QrCode, Search, ShieldCheck, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { OfficeBadge } from './OfficeBadge';
@@ -61,18 +62,18 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
   }, [initialRef]);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <ViewportDialog label="التحقق الإلكتروني من صحة المراسلات" close={onClose}>
       <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
         <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-6 h-6 text-emerald-400" />
             <div>
-              <h2 className="font-bold text-base">التحقق الإلكتروني من صحة المراسلات</h2>
+              <h2 id="verification-heading" className="font-bold text-base">التحقق الإلكتروني من صحة المراسلات</h2>
               <p className="text-xs text-slate-400">منظومة إثبات المراسلات الرسمية لمحافظة أبين</p>
             </div>
           </div>
           <button
-            onClick={onClose}
+            aria-label="إغلاق نافذة التحقق" onClick={onClose}
             className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -86,9 +87,9 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
               e.preventDefault();
               handleVerify(refInput);
             }}
-            className="flex gap-2"
+            className="verification-search flex gap-2"
           >
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1">
               <input
                 type="text"
                 placeholder="أدخل الرقم المرجعي للوثيقة (مثال: ABY-000001)..."
@@ -179,6 +180,6 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
           خدمة التحقق الرسمية - ديوان عام محافظة أبين
         </div>
       </div>
-    </div>
+    </ViewportDialog>
   );
 };
