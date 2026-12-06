@@ -47,6 +47,9 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !isPlatform(request.getUrl());
             }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (isPlatform(Uri.parse(url))) onPlatformPageReady(view);
+            }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError failure) {
                 if (request.isForMainFrame()) showError();
             }
@@ -95,6 +98,7 @@ public class MainActivity extends Activity {
 
     protected String startUrl() { return BuildAddress.URL; }
     protected void configureBridge(WebView view) {}
+    protected void onPlatformPageReady(WebView view) {}
 
     private void showError() {
         web.setVisibility(View.GONE);

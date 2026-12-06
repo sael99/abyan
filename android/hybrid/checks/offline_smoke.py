@@ -35,6 +35,12 @@ assert news
 launch()
 later=wait_for(lambda ns: next((n for n in ns if n.get("text")=="لاحقًا"),None) is not None)
 tap(next(n for n in nodes() if n.get("text")=="لاحقًا"))
+def open_news():
+    wait_for(lambda ns:any(n.get("text")=="أبين أولاً" for n in ns))
+    tap(next(n for n in nodes() if n.get("content-desc")=="فتح القائمة الجانبية"))
+    wait_for(lambda ns:any(n.get("text")=="الأخبار" for n in ns))
+    tap(next(n for n in nodes() if n.get("text")=="الأخبار"))
+open_news()
 def visible_titles(ns):
     return [n.get("text") for n in ns if n.get("text") in news]
 titles=wait_for(visible_titles)
@@ -49,6 +55,7 @@ adb("shell","cmd","connectivity","airplane-mode","enable")
 adb("shell","svc","wifi","disable")
 adb("shell","am","force-stop",PKG)
 launch()
+open_news()
 wait_for(visible_titles)
 tap(next(n for n in nodes() if n.get("text")==article["title"]))
 wait_for(lambda ns:any(n.get("text")=="العودة إلى الأخبار والإعلانات" for n in ns))

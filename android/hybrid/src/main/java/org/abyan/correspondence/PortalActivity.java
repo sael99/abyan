@@ -45,6 +45,13 @@ public final class PortalActivity extends MainActivity {
         setIntent(intent);
         if (notificationUrl(intent) != null) web.loadUrl(notificationUrl(intent));
     }
+    @Override protected void onPlatformPageReady(WebView view) {
+        try (java.io.InputStream stream=getResources().openRawResource(R.raw.portal_forms);
+             java.util.Scanner reader=new java.util.Scanner(stream,"UTF-8").useDelimiter("\\A")) {
+            String css=org.json.JSONObject.quote(reader.next());
+            view.evaluateJavascript("(()=>{let s=document.getElementById('abyan-mobile-glass');if(!s){s=document.createElement('style');s.id='abyan-mobile-glass';document.head.appendChild(s)}s.textContent="+css+"})()",null);
+        } catch(java.io.IOException ignored) {}
+    }
     @Override protected void configureBridge(WebView view) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         WebViewCompat.addWebMessageListener(view, "AbyanAccount", Collections.singleton(ORIGIN),

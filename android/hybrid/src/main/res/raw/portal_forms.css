@@ -1,0 +1,18 @@
+.citizen-embedded > div > .rounded-xl, .correspondence-login-card {
+  background: linear-gradient(140deg,rgba(244,254,250,.91),rgba(217,239,235,.84)) !important;
+  border: 1px solid rgba(255,255,255,.72); border-radius: 22px;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(5,35,39,.2); color:#143c3f;
+}
+.citizen-embedded :is(input:not([type=checkbox]):not([type=radio]),select,textarea),
+.correspondence-login :is(input:not([type=checkbox]),select) {
+  background-color:rgba(255,255,255,.74)!important; color:#133b40;
+  border:1px solid rgba(64,112,111,.54); border-radius:12px;
+}
+.citizen-embedded :is(input,textarea,select):focus-visible,.correspondence-login :is(input,select):focus-visible {
+  outline:2px solid #278373; outline-offset:2px;
+}
+.citizen-embedded button[type=submit],.citizen-embedded form button:not([type]),.correspondence-login button[type=submit] {
+  background:linear-gradient(125deg,#215d56,#13453e); color:white; border:1px solid rgba(199,237,214,.66);
+  border-radius:14px; min-height:44px;
+}
