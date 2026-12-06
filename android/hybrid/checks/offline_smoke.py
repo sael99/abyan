@@ -1,0 +1,56 @@
+"""Exercise the actual Android launcher and cached reader on an isolated CI emulator."""
+import json
+import re
+import subprocess
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+
+PKG = "org.abyan.correspondence"
+def adb(*args):
+    return subprocess.check_output(["adb", *args], text=True).strip()
+
+def launch():
+    adb("shell","am","start","-n",PKG+"/.Standard")
+
+def nodes():
+    adb("shell","uiautomator","dump","/sdcard/feed.xml")
+    return list(ET.fromstring(adb("shell","cat","/sdcard/feed.xml")).iter("node"))
+
+def tap(node):
+    x1,y1,x2,y2 = map(int,re.findall(r"\d+",node.get("bounds","")))
+    adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+
+def wait_for(predicate, seconds=100):
+    deadline=time.monotonic()+seconds
+    while time.monotonic()<deadline:
+        found=predicate(nodes())
+        if found: return found
+        time.sleep(2)
+    raise RuntimeError("Timed out waiting for reader UI; visible text: "+str([n.get("text") for n in nodes() if n.get("text")]))
+
+feed=json.load(urllib.request.urlopen("https://188.245.14.17/api/public/portal-content",timeout=30))
+news={a["title"]:a for a in feed["articles"] if a["kind"]=="news"}
+assert news
+launch()
+later=wait_for(lambda ns: next((n for n in ns if n.get("text")=="لاحقًا"),None) is not None)
+tap(next(n for n in nodes() if n.get("text")=="لاحقًا"))
+def visible_titles(ns):
+    return [n.get("text") for n in ns if n.get("text") in news]
+titles=wait_for(visible_titles)
+article=news[titles[0]]
+if article.get("images"):
+    name=article["id"]+"_"+article["images"][0]["id"]+".img"
+    for _ in range(90):
+        if name in adb("shell","run-as",PKG,"ls","files/news-images").splitlines(): break
+        time.sleep(2)
+    else: raise RuntimeError("Article image did not reach device storage")
+adb("shell","cmd","connectivity","airplane-mode","enable")
+adb("shell","svc","wifi","disable")
+adb("shell","am","force-stop",PKG)
+launch()
+wait_for(visible_titles)
+tap(next(n for n in nodes() if n.get("text")==article["title"]))
+wait_for(lambda ns:any(n.get("text")=="العودة إلى الأخبار والإعلانات" for n in ns))
+assert any(n.get("text")==article["title"] for n in nodes())
+print("PASS: native list and article detail reopened from disk after force-stop in airplane mode")

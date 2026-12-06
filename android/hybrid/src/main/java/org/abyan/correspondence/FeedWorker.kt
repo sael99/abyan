@@ -25,6 +25,7 @@ class FeedWorker(ctx:Context, params:WorkerParameters):Worker(ctx,params){
             val dir=File(applicationContext.filesDir,"news-images").apply{mkdirs()}
             val rows=mutableListOf<FeedDatabase.Article>()
             val keep=mutableSetOf<String>()
+            val downloads=mutableListOf<Triple<FeedDatabase.Article,String,String>>()
             var missingImage=false
             for(i in 0 until items.length()){
                 if(isStopped)return@synchronized Result.retry()
@@ -40,21 +41,31 @@ class FeedWorker(ctx:Context, params:WorkerParameters):Worker(ctx,params){
                     val name="${id}_${img}.img"
                     keep.add(name)
                     val file=File(dir,name)
-                    if(!file.exists()){
-                        val pic=connection("/api/public/articles/$id/images/$img?width=960")
-                        val tmp=File(dir,"$name.part")
-                        try{
-                            require(pic.responseCode==200 && pic.contentType.orEmpty().startsWith("image/"))
-                            pic.inputStream.use{input->tmp.outputStream().use{input.copyTo(it)}}
-                            require(tmp.length()>0 && tmp.renameTo(file))
-                        }catch(e:Exception){missingImage=true}finally{tmp.delete();pic.disconnect()}
-                    }
                     if(file.exists())files.put(name)
                 }
-                rows.add(FeedDatabase.Article().apply {
+                val row=FeedDatabase.Article().apply {
                     this.id=id;kind=a.getString("kind");title=a.getString("title");summary=a.optString("summary")
                     body=a.getJSONArray("body").toString();images=files.toString();published=a.optString("publishedAt",a.optString("updatedAt"))
-                })
+                }
+                rows.add(row)
+                for(k in 0 until pics.length()){
+                    val img=pics.getJSONObject(k).getString("id")
+                    val name="${id}_${img}.img"
+                    if(!File(dir,name).exists()) downloads.add(Triple(row,img,name))
+                }
+            }
+            // Publish the full text before waiting for images on a slow connection.
+            FeedDatabase.get(applicationContext).feed().replace(rows.distinctBy{it.id})
+            for((row,img,name) in downloads){
+                if(isStopped)return@synchronized Result.retry()
+                val pic=connection("/api/public/articles/${row.id}/images/$img?width=960")
+                val tmp=File(dir,"$name.part")
+                try{
+                    require(pic.responseCode==200 && pic.contentType.orEmpty().startsWith("image/"))
+                    pic.inputStream.use{input->tmp.outputStream().use{input.copyTo(it)}}
+                    require(tmp.length()>0 && tmp.renameTo(File(dir,name)))
+                    row.images=JSONArray(row.images).put(name).toString()
+                }catch(e:Exception){missingImage=true}finally{tmp.delete();pic.disconnect()}
             }
             FeedDatabase.get(applicationContext).feed().replace(rows.distinctBy{it.id})
             dir.listFiles()?.filter{it.name !in keep}?.forEach{it.delete()}

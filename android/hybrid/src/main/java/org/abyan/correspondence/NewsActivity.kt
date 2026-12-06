@@ -59,6 +59,17 @@ class NewsActivity: ComponentActivity(){
             MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xff07594c),surface=Color(0xfff9faf7))){ Screen() }
         }}
     }
+    private val network = object:android.net.ConnectivityManager.NetworkCallback(){
+        override fun onAvailable(network:android.net.Network){ FeedWorker.refresh(applicationContext) }
+    }
+    override fun onStart(){
+        super.onStart()
+        getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+    }
+    override fun onStop(){
+        getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        super.onStop()
+    }
     override fun onResume(){super.onResume();FeedWorker.refresh(this);if(DevicePush.allowed(this))DevicePush.enqueue(this)}
     override fun onSaveInstanceState(out:Bundle){super.onSaveInstanceState(out);out.putString("article",target)}
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);target=intent.getStringExtra("article");FeedWorker.refresh(this)}
@@ -98,7 +109,7 @@ class NewsActivity: ComponentActivity(){
         if(notice)AlertDialog(onDismissRequest={dismissPrompt()},title={Text("إشعارات أبين")},text={Text("هل ترغب في تنبيهك عند نشر أخبار وإعلانات أبين؟")},confirmButton={TextButton(onClick={enable()}){Text("تفعيل التنبيهات")}},dismissButton={TextButton(onClick={dismissPrompt()}){Text("لاحقًا")}})
         if(services)AlertDialog(onDismissRequest={services=false},title={Text("الخدمات")},text={Column{
             listOf("متابعة طلب" to "/services/track","المراسلات الحكومية" to "/correspondence/","غرف العمليات" to "/operations/","بوابة الخدمات" to "/services").forEach{(label,path)->TextButton(onClick={services=false;service(path)}){Text(label)}}
-            TextButton(onClick={services=false;if(!DevicePush.prefs(this).getBoolean("opted",false))enable() else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))}){Text("إعدادات الإشعارات")}
+            TextButton(onClick={services=false;if(!DevicePush.prefs(this@NewsActivity).getBoolean("opted",false))enable() else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))}){Text("إعدادات الإشعارات")}
         }},confirmButton={TextButton(onClick={services=false}){Text("إغلاق")}})
     }
     private fun dismissPrompt(){notice=false;DevicePush.prefs(this).edit().putBoolean("asked",true).apply()}
