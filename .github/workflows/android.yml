@@ -1,0 +1,63 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', 'public/abyan-icon.png', '.github/workflows/android.yml']
+    tags: ['android-v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Configure Firebase
+        env:
+          ANDROID_CONFIG: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$ANDROID_CONFIG" ]; then
+            printf '%s' "$ANDROID_CONFIG" > android/hybrid/google-services.json
+            jq -e '.project_info.project_id == "abyan-cd475" and any(.client[]; .client_info.android_client_info.package_name == "org.abyan.correspondence")' android/hybrid/google-services.json >/dev/null
+          fi
+      - name: Build preview
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: gradle -p android/hybrid assembleDebug
+      - name: Build signed release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -eu
+          : "${KEYSTORE_B64:?Missing Android signing keystore}" "${STORE_PASSWORD:?}" "${KEY_ALIAS:?}" "${KEY_PASSWORD:?}"
+          export KEYSTORE_PATH="$RUNNER_TEMP/abyan.jks" APP_VERSION_NAME="${GITHUB_REF_NAME#android-v}"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          gradle -p android/hybrid assembleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify android/hybrid/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abyan-android
+          path: android/hybrid/build/outputs/apk/*/*.apk
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: abyan-android, path: packages }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/*/*.apk --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

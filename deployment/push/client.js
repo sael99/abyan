@@ -25,11 +25,24 @@ form.onsubmit=async e=>{
  const secret=form.elements.secret.value.trim();if(!body.reference||!secret)throw Error('أدخل رقم الطلب وبيانات المتابعة.');
  body[body.reference.startsWith('CIT-')?'code':'phone']=secret;
  }
+ if(window.AbyanMobile){
+   body.token=await new Promise((resolve,reject)=>{
+     const bridge=window.AbyanMobile;
+     const timer=setTimeout(()=>{bridge.onmessage=null;reject(Error('انتهت مهلة الاتصال بالتطبيق.'));},60000);
+     bridge.onmessage=({data})=>{
+       clearTimeout(timer);bridge.onmessage=null;
+       if(data.startsWith('token:'))resolve(data.slice(6));
+       else reject(Error(data==='denied'?'اسمح للتطبيق بعرض الإشعارات.':'تعذّر تسجيل الجهاز لدى Firebase.'));
+     };
+     bridge.postMessage(remove?'unsubscribe':'subscribe');
+   });
+ }else{
  if(!('Notification' in window)||!await isSupported())throw Error('هذا المتصفح لا يدعم إشعارات الويب.');
  if(await Notification.requestPermission()!=='granted')throw Error('اسمح بالإشعارات لهذا الموقع من إعدادات المتصفح.');
  const reg=await navigator.serviceWorker.register('/push/worker.js',{scope:'/push/'});
  if(!reg.active)await navigator.serviceWorker.ready;
  body.token=await getToken(getMessaging(app),{vapidKey,serviceWorkerRegistration:reg});
+ }
  const r=await fetch('/api/push/subscription',{method:remove?'DELETE':'POST',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session}:{})},body:JSON.stringify(body)});
  if(!r.ok)throw Error(r.status===403?'تعذر التحقق من الحساب أو بيانات متابعة الطلب.':'تعذر حفظ الاشتراك. أعد المحاولة.');
  status.textContent=remove?'أُلغيت إشعارات هذه الفئة على هذا المتصفح.':'تم الاشتراك في الإشعارات على هذا المتصفح.';

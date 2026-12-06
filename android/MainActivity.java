@@ -19,9 +19,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-public final class MainActivity extends Activity {
+public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
-    private WebView web;
+    protected WebView web;
     private LinearLayout error;
     private ValueCallback<Uri[]> pendingFile;
     private final Uri home = Uri.parse(BuildAddress.URL);
@@ -42,6 +42,7 @@ public final class MainActivity extends Activity {
         web.getSettings().setAllowFileAccessFromFileURLs(false);
         web.getSettings().setAllowUniversalAccessFromFileURLs(false);
         web.getSettings().setAllowContentAccess(false);
+        configureBridge(web);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !isPlatform(request.getUrl());
@@ -73,7 +74,7 @@ public final class MainActivity extends Activity {
         error.setGravity(Gravity.CENTER);
         error.setPadding(32, 32, 32, 32);
         TextView message = new TextView(this);
-        message.setText("تعذّر الاتصال بمنصة أبين. تأكد من تشغيل الخادم واتصال الهاتف والكمبيوتر بشبكة Wi‑Fi نفسها.");
+        message.setText("تعذّر الاتصال بمنصة أبين. تحقق من اتصال الإنترنت ثم أعد المحاولة.");
         message.setTextSize(18);
         message.setGravity(Gravity.CENTER);
         error.addView(message);
@@ -89,8 +90,11 @@ public final class MainActivity extends Activity {
     private void loadHome() {
         error.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        web.loadUrl(BuildAddress.URL);
+        web.loadUrl(startUrl());
     }
+
+    protected String startUrl() { return BuildAddress.URL; }
+    protected void configureBridge(WebView view) {}
 
     private void showError() {
         web.setVisibility(View.GONE);
