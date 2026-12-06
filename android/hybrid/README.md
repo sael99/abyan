@@ -3,7 +3,7 @@
 
 سجّل حزمة Android في مشروع Firebase `abyan-cd475`. ضع ملف تطبيق Android في `android/hybrid/google-services.json` للبناء المحلي، وضع محتواه في سر المستودع `ANDROID_GOOGLE_SERVICES_JSON` للبناء الآلي.
 
-في Firebase Remote Config انشر قيمة `launcher_icon` باختيار `standard` أو `gold`. تحدد `start_section` صفحة البداية بقيمة `portal` أو `correspondence` أو `operations`. يستخدم التطبيق آخر إعدادات مفعلة عند بدء التشغيل ويحترم فترة الجلب الافتراضية لـFirebase.
+في Firebase Remote Config انشر قيمة `launcher_icon` باختيار `main` للأيقونة الرئيسية، أو `gold` للذهبية، أو `mint` للنعناعية. تظل قيمة `standard` السابقة مرادفة للرئيسية. تحدد `start_section` صفحة البداية بقيمة `portal` أو `correspondence` أو `operations`. يستخدم التطبيق آخر إعدادات مفعلة عند بدء التشغيل ويحترم فترة الجلب الافتراضية لـFirebase.
 
 للاشتراك افتح إعدادات الإشعارات داخل التطبيق وسجّل الفئة المناسبة. يتولى الجسر طلب إذن Android وتوفير رمز FCM لصفحة الاشتراك على نطاق المنصة. بعد مسح بيانات التطبيق أو تبدّل رمز الجهاز أعد الاشتراك. اضغط على إشعار صادر من المنصة لفتح العنصر المرتبط به.
 

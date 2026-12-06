@@ -29,18 +29,12 @@ android {
     }
     buildTypes { release { if (signingConfigs.findByName('production')) signingConfig signingConfigs.production } }
     sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/shell')
-    sourceSets.main.res.srcDir layout.buildDirectory.dir('generated/icons')
 }
 def shell = tasks.register('prepareShell', Copy) {
     from('../MainActivity.java')
     into layout.buildDirectory.dir('generated/shell/org/abyan/correspondence/demo')
 }
-def icon = tasks.register('prepareIcon', Copy) {
-    from('../../public/abyan-icon.png')
-    rename { 'abyan_icon.png' }
-    into layout.buildDirectory.dir('generated/icons/drawable-nodpi')
-}
-tasks.named('preBuild') { dependsOn shell, icon }
+tasks.named('preBuild') { dependsOn shell }
 dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.16.0')
     implementation 'com.google.firebase:firebase-config'

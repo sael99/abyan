@@ -31,14 +31,19 @@ public final class PortalActivity extends MainActivity {
         }
     }
     private void applyIcon() {
-        boolean gold = "gold".equals(config.getString("launcher_icon"));
+        String variant = config.getString("launcher_icon");
+        String selected = "gold".equals(variant) ? ".Gold" : "mint".equals(variant) ? ".Mint" : ".Standard";
+        setLauncherEnabled(selected, true);
+        for (String alias : new String[]{".Standard", ".Gold", ".Mint"}) {
+            if (!alias.equals(selected)) setLauncherEnabled(alias, false);
+        }
+    }
+    private void setLauncherEnabled(String alias, boolean enabled) {
+        ComponentName component = new ComponentName(this, getPackageName() + alias);
         PackageManager pm = getPackageManager();
-        ComponentName selected = new ComponentName(this, getPackageName() + (gold ? ".Gold" : ".Standard"));
-        ComponentName other = new ComponentName(this, getPackageName() + (gold ? ".Standard" : ".Gold"));
-        if (pm.getComponentEnabledSetting(selected) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-            pm.setComponentEnabledSetting(selected, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
-        if (pm.getComponentEnabledSetting(other) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-            pm.setComponentEnabledSetting(other, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        int state = enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        if (pm.getComponentEnabledSetting(component) != state)
+            pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP);
     }
     private String notificationUrl(Intent intent) {
         Uri data = intent.getData();
