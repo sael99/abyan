@@ -162,7 +162,7 @@ class StaffActivity : ComponentActivity() {
         if(data==null){if(error.isBlank())CircularProgressIndicator();return}
         Column(Modifier.weight(1f).fillMaxWidth()){
         if(letter!=null){
-            val item=data?.optJSONObject("letter")?:return
+            val item=data?.optJSONObject("letter") ?: JSONObject()
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(item.optString("title"),style=MaterialTheme.typography.headlineSmall)
                 Text(item.optString("referenceNumber"))

@@ -21,6 +21,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     put("analytics","المؤشرات والتقارير")
     if(user.optString("role")=="manager"||user.optBoolean("canManageAccounts")) put("audit","سجل التدقيق")
     if(user.optBoolean("canManageAccounts")){
+        put("homepage","تحرير الصفحة الرئيسية");put("directory","دليل الخدمات والجهات");put("bulletins","الأخبار والإعلانات")
         put("accounts","إدارة الحسابات")
         put("offices","إدارة المكاتب والفروع")
         put("settings","الإعدادات التقنية")
@@ -42,6 +43,9 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         "analytics"->"/api/analytics"
         "audit"->"/api/audit-events"
         "accounts"->"/api/admin/accounts"
+        "homepage"->"/api/admin/content/homepage"
+        "directory"->"/api/admin/content"
+        "bulletins"->"/api/admin/bulletins"
         "settings"->"/api/admin/settings"
         else->"/api/offices"
     }
@@ -52,7 +56,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
             val response=staffRequest(path,token)
             offices=when(section){
                 "new","offices"->response.optJSONArray("offices").records()
-                "accounts"->staffRequest("/api/offices",token).optJSONArray("offices").records()
+                "accounts","directory"->staffRequest("/api/offices",token).optJSONArray("offices").records()
                 else->emptyList()
             }
             data=response
@@ -70,8 +74,9 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         Text(StaffSections(user)[section].orEmpty(),style=MaterialTheme.typography.headlineSmall)
         if(error.isNotBlank()){Text(error);TextButton(onClick={version++}){Text("تحديث")}}
         if(notice.isNotEmpty())Text(notice)
-        val result=data?:return@Column
-        when(section){
+        val result=data
+        if(result!=null) when(section){
+            "homepage","directory","bulletins" -> key(section,version){StaffContent(section,result,offices,busy){url,method,body->save(url,method,body)}}
             "analytics"->{
                 val a=result.getJSONObject("analytics")
                 mapOf("totalLetters" to "إجمالي المراسلات","inboxCount" to "الوارد","outboxCount" to "الصادر","archivedCount" to "المؤرشف","urgentCount" to "العاجل").forEach{(key,label)-> Text("$label · "+a.optInt(key))}
@@ -90,7 +95,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                     }
                 }}}
             }
-            else->key(section,version){StaffEditor(section,user,result,offices,busy,::save)}
+            else->key(section,version){StaffEditor(section,user,result,offices,busy){url,method,body->save(url,method,body)}}
         }
     }
 }
@@ -103,14 +108,14 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         val options=if(section=="offices")officeOptions else accounts.map{it.optString("uid") to it.optString("displayName")}
         StaffChoice("اختر السجل",selected,listOf("" to "إضافة سجل جديد")+options){selected=it}
     }
-    key(selected){
+    if(section=="accounts" && selected==user.optString("uid")){ Text("حساب مسؤول البوابة محمي."); return }; key(selected){
         val source=when(section){
             "accounts"->accounts.find{it.optString("uid")==selected}
             "offices"->offices.find{it.optString("id")==selected}
             "settings"->data
             else->null
         }
-        if(section=="accounts"&&selected==user.optString("uid")){Text("حساب مسؤول البوابة محمي.");return@key}
+
         val values=remember{mutableStateMapOf<String,String>()}
         @Composable fun field(key:String,label:String,secret:Boolean=false){
             val value=values[key]?:source?.optString(key).orEmpty()
