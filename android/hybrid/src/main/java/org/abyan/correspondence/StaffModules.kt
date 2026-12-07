@@ -35,6 +35,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     var error by remember(section){mutableStateOf("")}
     var notice by remember(section){mutableStateOf("")}
     var busy by remember(section){mutableStateOf(false)}
+    var citizenRef by remember(section){mutableStateOf("")}
     val scope=rememberCoroutineScope()
     val path=when(section){
         "work"->"/api/work-items"
@@ -82,7 +83,9 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                 mapOf("totalLetters" to "إجمالي المراسلات","inboxCount" to "الوارد","outboxCount" to "الصادر","archivedCount" to "المؤرشف","urgentCount" to "العاجل").forEach{(key,label)-> Text("$label · "+a.optInt(key))}
                 a.optJSONArray("officeBreakdown").records().forEach{Text(it.optString("name")+" · "+it.optInt("count"))}
             }
-            "work","cases","citizen","audit"->{
+            "work","cases","citizen","audit"->if(section=="citizen" && citizenRef.isNotEmpty()){
+                StaffCitizen(token,user,citizenRef,{citizenRef="";version++},expired)
+            }else{
                 val field=mapOf("work" to "items","cases" to "cases","citizen" to "items","audit" to "events").getValue(section)
                 val rows=result.optJSONArray(field).records()
                 if(rows.isEmpty())Text("لا توجد سجلات.")
@@ -90,8 +93,8 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                     when(section){
                         "audit"->{Text(row.optString("details"));Text(row.optString("performedByName")+" · "+row.optString("letterReference"))}
                         "work"->TextButton(onClick={open(row.getString("letterId"))}){Text(row.optString("title")+" · "+row.optString("referenceNumber"))}
-                        "cases"->{Text(row.optString("title"));row.optJSONArray("documents").records().forEach{doc->TextButton(onClick={open(doc.getString("id"))}){Text(doc.optString("title"))}}}
-                        else->{Text(row.optString("subject",row.optString("title")));Text(row.optString("reference")+" · "+row.optString("status"))}
+                        "cases"->{Text(row.optString("title"));row.optJSONArray("documents").records().forEach{doc->TextButton(enabled=!busy,onClick={scope.launch{try{val id=doc.getString("id");staffRequest("/api/letters/"+part(id)+"/archive-view",token,"POST",JSONObject());open(id)}catch(e:Exception){failed(e)}}}){Text(doc.optString("title"))}}}
+                        else->TextButton(onClick={citizenRef=row.getString("reference")}){Text(row.optString("reference")+" · "+row.optString("subject"))}
                     }
                 }}}
             }

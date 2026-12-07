@@ -47,6 +47,28 @@ import org.json.JSONObject
     val arrived=received!=null && (0 until received.length()).any{received.optString(it)==office}
     val archived=letter.optJSONArray("archivedOffices")
     val stored=archived!=null && (0 until archived.length()).any{archived.optString(it)==office}
+    val author=letter.optString("authorUid")==user.optString("uid")
+    val pickFile=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null){
+            busy=true
+            scope.launch{try{
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    val file=CitizenApi.fileMeta(ctx.contentResolver,uri)
+                    val http=connection("$base/attachments")
+                    try{
+                        http.setRequestProperty("Authorization","Bearer $token")
+                        CitizenApi.sendFile(http,ctx.contentResolver,file,JSONObject())
+                        if(http.responseCode !in 200..299)throw StaffError(http.responseCode,"تعذر رفع المرفق")
+                    }finally{http.disconnect()}
+                }
+                reload()
+            }catch(e:Exception){failed(e)}finally{busy=false}}
+        }
+    }
+    if(status=="draft" && author){
+        TextButton(onClick={command="edit";title=letter.optString("title");note=letter.optString("body")}){Text("تعديل المسودة")}
+        if(letter.optString("caseStep")!="final_reply")TextButton(enabled=!busy,onClick={pickFile.launch(arrayOf("application/pdf","image/png","image/jpeg"))}){Text("إضافة مرفق")}
+    }
     val people=follow?.optJSONArray("people").records()
     if(people.isNotEmpty()){
         StaffChoice("مسؤول المتابعة",who,listOf("" to "بدون تكليف")+people.map{it.getString("uid") to it.optString("displayName")}){who=it}
@@ -67,20 +89,24 @@ import org.json.JSONObject
             Text(when(step){"consultation"->"طلب إفادة · "+option.optString("reviewerOffice");"opinion"->"إعداد الإفادة";else->"إعداد الرد النهائي"})
         }
     }
+    listOf(Triple("canRequestClarification","request","طلب استكمال بيانات"),Triple("canRespondToClarification","respond","استكمال البيانات"),Triple("canAcknowledge","acknowledge","تأكيد استلام الرد")).forEach{(field,key,label)->if(case?.optBoolean(field)==true)TextButton(onClick={command=key;note=""}){Text(label)}}
     if(command.isNotEmpty()){
-        if(command=="case-draft")OutlinedTextField(title,{title=it},label={Text("الموضوع")})
-        if(command in setOf("case-draft","return"))OutlinedTextField(note,{note=it},label={Text("النص")})
+        if(command in setOf("case-draft","edit"))OutlinedTextField(title,{title=it},label={Text("الموضوع")})
+        if(command in setOf("case-draft","edit","return","request","respond"))OutlinedTextField(note,{note=it},label={Text("النص")})
         Button(enabled=!busy&&(command!="case-draft"||title.isNotBlank()&&note.isNotBlank())&&(command!="return"||note.isNotBlank()),onClick={
             busy=true
             scope.launch{try{
                 val body=when(command){
+                    "request","respond","acknowledge"->JSONObject().put("action",command).put("message",note)
+                    "edit"->JSONObject().put("title",title).put("body",note).put("destinationOfficeId",letter.optString("originalDestinationOfficeId"))
                     "assignment"->JSONObject().put("uid",who)
                     "forward"->JSONObject().put("targetOfficeId",dest)
                     "return"->JSONObject().put("note",note)
                     "case-draft"->JSONObject().put("title",title).put("body",note).put("attachmentIds",JSONArray()).apply{if(reviewer.isNotBlank())put("reviewerOffice",reviewer)}
                     else->JSONObject()
                 }
-                val result=staffRequest("$base/$command",token,if(command=="assignment")"PUT" else "POST",body)
+                val route=when(command){"edit"->base;"request","respond","acknowledge"->"$base/case-followup";else->"$base/$command"}
+                val result=staffRequest(route,token,if(command in setOf("edit","assignment"))"PUT" else "POST",body)
                 if(command=="case-draft")open(result.getJSONObject("letter").getString("id")) else reload()
                 command=""
             }catch(e:Exception){failed(e)}finally{busy=false}}
