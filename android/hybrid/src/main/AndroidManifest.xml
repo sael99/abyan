@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application android:label="منصة أبين" android:icon="@drawable/main" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".CitizenActivity" android:exported="false"/>
+        <activity android:name=".StaffActivity" android:exported="false"/><activity android:name=".CitizenActivity" android:exported="false"/>
         <activity android:name=".PortalActivity" android:launchMode="singleTop" android:exported="false"/>
         <activity android:name=".NewsActivity" android:launchMode="singleTop" android:exported="false"/>
         <activity-alias android:name=".Standard" android:targetActivity=".NewsActivity" android:enabled="true" android:exported="true" android:icon="@drawable/main">
