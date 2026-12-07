@@ -120,7 +120,7 @@ class StaffActivity : ComponentActivity() {
         val scope=rememberCoroutineScope()
         fun handle(e:Exception){ if(e is CancellationException)throw e; if(e is StaffError && e.status==401)signOut() else error=staffMessage(e) }
         fun back(){ if(letter!=null){letter=null;pendingLetter=null} else section="home" }
-        BackHandler(enabled=letter!=null || section!="home"){back()}
+        BackHandler(enabled=(letter!=null || section!="home") && profile?.optBoolean("mustChangePassword")!=true){back()}
         LaunchedEffect(section,letter,refresh,search,page){
             data=null;error=""
             try {
@@ -146,7 +146,7 @@ class StaffActivity : ComponentActivity() {
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            if(letter!=null||section!="home")TextButton(onClick={back()},enabled=!busy){Text("رجوع")}
+            if((letter!=null||section!="home") && profile?.optBoolean("mustChangePassword")!=true)TextButton(onClick={back()},enabled=!busy){Text("رجوع")}
             TextButton(enabled=!busy,onClick={
                 mutate("/api/auth/logout","POST",null){signOut()}
             }){Text("تسجيل الخروج")}
@@ -180,7 +180,7 @@ class StaffActivity : ComponentActivity() {
                 if(action.isNotEmpty())AlertDialog(onDismissRequest={action=""},title={Text(actions.find{it.first==action}?.second.orEmpty())},text={Text("تأكيد الإجراء على هذه المراسلة؟")},confirmButton={TextButton(onClick={val key=action;action="";mutate("/api/letters/"+part(item.getString("id"))+"/"+key,"POST",JSONObject()){refresh++}}){Text("تأكيد")}},dismissButton={TextButton(onClick={action=""}){Text("إلغاء")}})
                 data?.optJSONArray("attachments").records().forEach{att->StaffAttachment(token,item.getString("id"),att)}
             }
-        }else if(section in boxes){
+        }else if(section in StaffSections(profile!!)){ StaffModule(section,token,profile!!,{letter=it},{signOut()}) }else if(section in boxes){
             Text(boxes.getValue(section),style=MaterialTheme.typography.headlineMedium)
             OutlinedTextField(query,{query=it},label={Text("بحث في المراسلات")},singleLine=true,trailingIcon={TextButton(onClick={page=1;search=query.trim()}){Text("بحث")}})
             if(section=="inbox")Row{
@@ -195,9 +195,9 @@ class StaffActivity : ComponentActivity() {
                 }}
             }
         }else{
-            Text(profile?.optString("displayName").orEmpty(),style=MaterialTheme.typography.headlineMedium)
+            Column(Modifier.verticalScroll(rememberScrollState())) { Text(profile?.optString("displayName").orEmpty(),style=MaterialTheme.typography.headlineMedium)
             boxes.forEach{(key,label)->OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={query="";search="";page=1;section=key}){Text(label)}}
-            TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")}
+            StaffSections(profile!!).forEach { (key,label) -> OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={section=key}){ Text(label) } }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
         }
     }
 }
