@@ -171,9 +171,11 @@ class StaffActivity : ComponentActivity() {
             return
         }
         if(data==null){if(error.isBlank())CircularProgressIndicator();return}
+        val currentLetter = data?.optJSONObject("letter")
+        if (letter != null && currentLetter?.optString("id") != letter) { CircularProgressIndicator(); return }
         Column(Modifier.weight(1f).fillMaxWidth()){
         if(letter!=null){
-            val item=data?.optJSONObject("letter") ?: JSONObject()
+            val item=requireNotNull(currentLetter)
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(item.optString("title"),style=MaterialTheme.typography.headlineSmall)
                 Text(item.optString("referenceNumber"))
