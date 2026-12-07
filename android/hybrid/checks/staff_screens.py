@@ -18,6 +18,7 @@ if "--prepare" in sys.argv:
         "/api/offices": {"offices":[{"id":"office","nameAr":"مكتب تجريبي"}]},
         "/api/auth/login": {"token":"fixture"},
         "/api/auth/me": {"user":{"uid":"fixture","officeId":"office","role":"clerk","displayName":"حساب العرض التجريبي"}},
+        "/api/letters/example/read": {}, "/api/letters/example/followup": {"people":[]},
         "/api/inbox": {"total":1,"letters":[{"id":"example","title":"متابعة خطة الخدمات","referenceNumber":"DEMO-01","status":"sent"}]},
         "/api/letters/example": {"letter":{"id":"example","title":"متابعة خطة الخدمات","referenceNumber":"DEMO-01","status":"sent","body":"مراسلة تجريبية لعرض تفاصيل المستند على الهاتف."},"attachments":[]}
     }
