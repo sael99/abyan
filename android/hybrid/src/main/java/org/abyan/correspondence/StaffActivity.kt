@@ -103,7 +103,7 @@ class StaffActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun Workspace(){
+    @Composable private fun ColumnScope.Workspace(){
         var section by remember { mutableStateOf("home") }
         var letter by remember { mutableStateOf(pendingLetter) }
         var profile by remember { mutableStateOf<JSONObject?>(null) }
@@ -160,6 +160,7 @@ class StaffActivity : ComponentActivity() {
             return
         }
         if(data==null){if(error.isBlank())CircularProgressIndicator();return}
+        Column(Modifier.weight(1f).fillMaxWidth()){
         if(letter!=null){
             val item=data?.optJSONObject("letter")?:return
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -196,8 +197,18 @@ class StaffActivity : ComponentActivity() {
             }
         }else{
             Column(Modifier.verticalScroll(rememberScrollState())) { Text(profile?.optString("displayName").orEmpty(),style=MaterialTheme.typography.headlineMedium)
-            boxes.forEach{(key,label)->OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={query="";search="";page=1;section=key}){Text(label)}}
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                boxes.entries.take(2).forEachIndexed{index,(key,label)->Card(onClick={query="";search="";page=1;section=key},modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=if(index==0)Color(0xffd8f1ed) else Color(0xffe6dffa))){Text(label,Modifier.padding(22.dp),style=MaterialTheme.typography.titleLarge)}}
+            }
+            TextButton(onClick={section="archive"}){Text("أرشيف المكتب")}
             StaffSections(profile!!).forEach { (key,label) -> OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={section=key}){ Text(label) } }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
+        }
+        }
+        if(letter==null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+            listOf("home" to "الرئيسية","inbox" to "الوارد","outbox" to "الصادر").forEach{(key,label)->
+                TextButton(enabled=!busy,onClick={page=1;query="";search="";section=key}){Text(label)}
+            }
         }
     }
 }

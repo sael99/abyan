@@ -1,0 +1,75 @@
+"""Run only on the separate synthetic-data emulator build, never against live accounts."""
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from xml.etree import ElementTree
+
+root = Path("android/hybrid/src/main/java/org/abyan/correspondence")
+if "--prepare" in sys.argv:
+    # CI builds this independent package after the real APK was uploaded.
+    api = root / "StaffApi.kt"
+    source = api.read_text(encoding="utf-8-sig")
+    marker = '    require(path.startsWith("/api/"))'
+    assert marker in source
+    fixture = {
+        "/api/offices": {"offices":[{"id":"office","nameAr":"مكتب تجريبي"}]},
+        "/api/auth/login": {"token":"fixture"},
+        "/api/auth/me": {"user":{"uid":"fixture","officeId":"office","role":"clerk","displayName":"حساب العرض التجريبي"}},
+        "/api/inbox": {"total":1,"letters":[{"id":"example","title":"متابعة خطة الخدمات","referenceNumber":"DEMO-01","status":"sent"}]},
+        "/api/letters/example": {"letter":{"id":"example","title":"متابعة خطة الخدمات","referenceNumber":"DEMO-01","status":"sent","body":"مراسلة تجريبية لعرض تفاصيل المستند على الهاتف."},"attachments":[]}
+    }
+    branches = '\n'.join('        "'+k+'" -> JSONObject("""'+json.dumps(v,ensure_ascii=False)+'""")' for k,v in fixture.items())
+    api.write_text(source[:source.index(marker)] + '    when(path.substringBefore(\'?\')) {\n'+branches+'\n        else -> throw StaffError(404,"fixture")\n    }\n}\n', encoding="utf-8")
+    activity = root / "StaffActivity.kt"
+    code = activity.read_text(encoding="utf-8-sig")
+    activity.write_text('\n'.join(line for line in code.splitlines() if 'window.setFlags(' not in line), encoding='utf-8')
+    sys.exit(0)
+
+def adb(*args):
+    return subprocess.check_output(["adb",*args],text=True).strip()
+
+def find(text=None, cls=None):
+    until=time.monotonic()+45
+    while time.monotonic()<until:
+        adb("shell","uiautomator","dump","/sdcard/staff.xml")
+        nodes=ElementTree.fromstring(adb("shell","cat","/sdcard/staff.xml")).iter("node")
+        for n in nodes:
+            if (text is None or n.get("text")==text) and (cls is None or n.get("class")==cls): return n
+        time.sleep(1)
+    raise RuntimeError(f"Missing UI element: {text} {cls}")
+
+def tap(node):
+    x,y,r,b=map(int,re.findall(r'\d+',node.get("bounds")))
+    adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
+
+def shot(name):
+    time.sleep(1)
+    Path("staff-screens").mkdir(exist_ok=True)
+    (Path("staff-screens")/(name+".png")).write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
+
+adb("shell","am","start","-n","org.abyan.correspondence/.Standard")
+tap(find("لاحقًا"))
+adb("shell","cmd","connectivity","airplane-mode","enable")
+adb("shell","svc","wifi","disable")
+tap(find("دخول الموظفين"))
+find("تسجيل الدخول متاح عند الاتصال بالإنترنت.")
+shot("01-login-offline")
+adb("shell","cmd","connectivity","airplane-mode","disable")
+adb("shell","svc","wifi","enable")
+tap(find("المكتب"))
+tap(find("مكتب تجريبي"))
+tap(find(cls="android.widget.EditText"))
+adb("shell","input","text","example123")
+adb("shell","input","keyevent","4")
+tap(find("تسجيل الدخول"))
+find("حساب العرض التجريبي")
+shot("02-dashboard")
+tap(find("الوارد"))
+find("متابعة خطة الخدمات")
+shot("03-inbox")
+tap(find("متابعة خطة الخدمات"))
+find("مراسلة تجريبية لعرض تفاصيل المستند على الهاتف.")
+shot("04-letter")
