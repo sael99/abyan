@@ -16,7 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,13 +45,36 @@ class StaffActivity : ComponentActivity() {
         pendingLetter = intent.data?.getQueryParameter("letter")
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xff594698),secondary=Color(0xff186d68))) {
-                    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xffe6effc),Color(0xfffaf8ff),Color(0xffefe8fa)))).safeDrawingPadding().imePadding().padding(16.dp)) {
-                        Text("منصة أبين للمراسلات",style=MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(12.dp))
-                        if (token.isEmpty()) Login()
-                        else if (!online) Text("انقطع الاتصال. سيُعاد التحقق من الجلسة عند عودة الإنترنت.")
-                        else key(token) { Workspace() }
+                MaterialTheme(
+                    colorScheme = darkColorScheme(
+                        primary = Accent, onPrimary = Color(0xff113c3f),
+                        secondary = Accent, background = Color(0xff123539),
+                        surface = Color(0xff163a3e), onSurface = Milk,
+                        onSurfaceVariant = Color(0xffd0e4e3), outline = Color(0xff89a9ab),
+                        surfaceContainer = Color(0xff20474a), surfaceContainerHigh = Color(0xff264e51)
+                    ),
+                    shapes = Shapes(
+                        large = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                        extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+                    )
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides Milk) {
+                        Box(Modifier.fillMaxSize()) {
+                            Landscape(rotate = false)
+                            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                                Text(
+                                    "منصة أبين للمراسلات",
+                                    Modifier.fillMaxWidth().background(Color(0xd014373a)).padding(horizontal = 18.dp, vertical = 12.dp),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                                GlassPanel(Modifier.padding(12.dp)) {
+                                    if (token.isEmpty()) Login()
+                                    else if (!online) Text("انقطع الاتصال. سيُعاد التحقق من الجلسة عند عودة الإنترنت.")
+                                    else key(token) { Workspace() }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -212,18 +235,18 @@ class StaffActivity : ComponentActivity() {
             val letters=data?.optJSONArray("letters").records()
             if(letters.isEmpty())Text("لا توجد مراسلات مطابقة.")
             LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                items(letters){row->Card(onClick={letter=row.getString("id")},modifier=Modifier.fillMaxWidth()){
-                    Column(Modifier.padding(14.dp)){Text(row.optString("title"),style=MaterialTheme.typography.titleMedium); Text(listOfNotNull(officeNames.find{it.first==row.optString("sourceOfficeId")}?.second,row.optString("sentAt",row.optString("createdAt")).take(10).ifBlank{null}).joinToString(" · "));Text(row.optString("referenceNumber")+" · "+(statuses[row.optString("status")]?:row.optString("status")))}
+                items(letters){row->GlassPanel(click={letter=row.getString("id")}){
+                    Column{Text(row.optString("title"),style=MaterialTheme.typography.titleMedium); Text(listOfNotNull(officeNames.find{it.first==row.optString("sourceOfficeId")}?.second,row.optString("sentAt",row.optString("createdAt")).take(10).ifBlank{null}).joinToString(" · "));Text(row.optString("referenceNumber")+" · "+(statuses[row.optString("status")]?:row.optString("status")))}
                 }}
             }
         }else{
             Column(Modifier.verticalScroll(rememberScrollState())) { Text(profile?.optString("displayName").orEmpty(),style=MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                boxes.entries.take(2).forEachIndexed{index,(key,label)->Card(onClick={query="";search="";page=1;section=key},modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=if(index==0)Color(0xffd8f1ed) else Color(0xffe6dffa))){Text(label,Modifier.padding(22.dp),style=MaterialTheme.typography.titleLarge)}}
+                boxes.entries.take(2).forEach{(key,label)->GlassButton(label,Modifier.weight(1f),primary=key=="inbox"){query="";search="";page=1;section=key}}
             }
             TextButton(onClick={section="archive"}){Text("أرشيف المكتب")}
-            StaffSections(profile!!).forEach { (key,label) -> OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={section=key}){ Text(label) } }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
+            StaffSections(profile!!).forEach { (key,label) -> GlassButton(label,Modifier.fillMaxWidth().padding(vertical=3.dp)){section=key} }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
         }
         }
         if(letter==null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
@@ -237,7 +260,7 @@ class StaffActivity : ComponentActivity() {
 @Composable internal fun StaffChoice(label:String,value:String,options:List<Pair<String,String>>,select:(String)->Unit){
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(options.find{it.first==value}?.second?:label)}
+        GlassButton(options.find{it.first==value}?.second?:label,Modifier.fillMaxWidth()){expanded=true}
         DropdownMenu(expanded,{expanded=false},modifier=Modifier.heightIn(max=340.dp)){
             options.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={select(id);expanded=false})}
         }

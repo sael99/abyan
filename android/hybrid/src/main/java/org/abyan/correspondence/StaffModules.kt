@@ -89,7 +89,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                 val field=mapOf("work" to "items","cases" to "cases","citizen" to "items","audit" to "events").getValue(section)
                 val rows=result.optJSONArray(field).records()
                 if(rows.isEmpty())Text("لا توجد سجلات.")
-                rows.forEach{row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                rows.forEach{row->GlassPanel{Column{
                     when(section){
                         "audit"->{Text(row.optString("details"));Text(row.optString("performedByName")+" · "+row.optString("letterReference"))}
                         "work"->TextButton(onClick={open(row.getString("letterId"))}){Text(row.optString("title")+" · "+row.optString("referenceNumber"))}
