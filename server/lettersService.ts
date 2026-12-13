@@ -886,9 +886,11 @@ export function getNotificationsForOffice(officeId: OfficeId): AppNotification[]
 /**
  * تحديث حالة الإشعار إلى مقروء
  */
-export function markNotificationRead(id: string): void {
-  const notif = localNotifications.find(n => n.id === id);
-  if (notif) notif.isRead = true;
+export function markNotificationRead(id: string, officeId: OfficeId): boolean {
+  const notif = localNotifications.find(n => n.id === id && n.officeId === officeId);
+  if (!notif) return false;
+  notif.isRead = true;
+  return true;
 }
 
 /**

@@ -48,8 +48,10 @@ class StaffActivity : ComponentActivity() {
                 AbyanTheme {
                     Box(Modifier.fillMaxSize()) {
                         Landscape(rotate = false)
-                        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                            Text("منصة أبين للمراسلات الحكومية", Modifier.fillMaxWidth()
+                        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                          val compact = maxHeight < 420.dp
+                          Column(Modifier.widthIn(max = 840.dp).fillMaxSize().align(androidx.compose.ui.Alignment.TopCenter)) {
+                            if (!compact) Text("منصة أبين للمراسلات الحكومية", Modifier.fillMaxWidth()
                                 .background(Color(0xd014373a)).padding(12.dp),
                                 style = MaterialTheme.typography.titleLarge)
                             GlassPanel(Modifier.padding(8.dp).weight(1f)) {
@@ -59,7 +61,8 @@ class StaffActivity : ComponentActivity() {
                                     TextButton(onClick = { verifying = true }) { Text("التحقق الإلكتروني من صحة المراسلات") }
                                     Login()
                                 } else if (!online) Text("انقطع الاتصال. سيُعاد التحقق من الجلسة عند عودة الإنترنت.")
-                                else key(token) { Workspace() }
+                                else key(token) { Workspace(compact) }
+                            }
                             }
                         }
                     }
@@ -168,7 +171,7 @@ class StaffActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun ColumnScope.Workspace(){
+    @Composable private fun ColumnScope.Workspace(compact: Boolean){
         var verifyingLetter by remember { mutableStateOf(false) }
         if (verifyingLetter) VerificationDialog { verifyingLetter=false }
         var section by remember { mutableStateOf("home") }
@@ -183,17 +186,21 @@ class StaffActivity : ComponentActivity() {
         var error by remember { mutableStateOf("") }
         var query by remember { mutableStateOf("") }
         var search by remember { mutableStateOf("") }
+        var pageSize by remember { mutableIntStateOf(25) }
+        var recipient by remember(section) { mutableStateOf("") }
+        var statusFilter by remember(section) { mutableStateOf("") }
         var page by remember { mutableIntStateOf(1) }
         var refresh by remember { mutableIntStateOf(0) }
         var input by remember(section,letter) { mutableStateOf("") }
+        var confirmation by remember(section,letter) { mutableStateOf("") }
         var oldPassword by remember(section,letter) { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var action by remember(letter){mutableStateOf("")}
         val scope=rememberCoroutineScope()
         fun handle(e:Exception){ if(e is CancellationException)throw e; if(e is StaffError && e.status==401)signOut() else error=staffMessage(e) }
         fun back(){ if(letter!=null){letter=null;pendingLetter=null} else section="home" }
-        BackHandler(enabled=(letter!=null || section!="home") && profile?.optBoolean("mustChangePassword")!=true){back()}
-        LaunchedEffect(section,letter,refresh,search,page,priority,source){
+        BackHandler(enabled=busy || ((letter!=null || section!="home") && profile?.optBoolean("mustChangePassword")!=true)){if (!busy) back()}
+        LaunchedEffect(section,letter,refresh,search,page,pageSize,priority,source){
             data=null;error=""
             try {
                 val me=staffRequest("/api/auth/me",token).getJSONObject("user")
@@ -212,8 +219,11 @@ class StaffActivity : ComponentActivity() {
                 if(officeNames.isEmpty() && section in boxes) officeNames=staffRequest("/api/offices",token).optJSONArray("offices").records().map{it.getString("id") to it.optString("nameAr")}
                 val id=letter
                 data=when{
-                    id!=null -> staffRequest("/api/letters/"+part(id),token)
-                    section=="inbox" -> staffRequest("/api/inbox?page=$page&size=25&search="+part(search)+"&priority="+part(priority)+"&source="+part(source),token)
+                    id!=null -> staffRequest("/api/letters/"+part(id),token).also {
+                        if (it.optJSONObject("letter")?.optString("id") != id)
+                            throw StaffError(502, "تعذّر تحميل المراسلة المطلوبة. أعد المحاولة.")
+                    }
+                    section=="inbox" -> staffRequest("/api/inbox?page=$page&size=$pageSize&search="+part(search)+"&priority="+part(priority)+"&source="+part(source),token)
                     section in boxes -> staffRequest("/api/letters?box=$section&search="+part(search),token)
                     else -> JSONObject()
                 }
@@ -235,18 +245,24 @@ class StaffActivity : ComponentActivity() {
         }
         if(error.isNotBlank()){Text(error);TextButton(onClick={refresh++}){Text("إعادة التحميل")}}
         if(profile==null){if(error.isBlank())CircularProgressIndicator();return}
-        if (profile?.optBoolean("mustChangePassword") != true) {
+        if (!busy && profile?.optBoolean("mustChangePassword") != true) {
             val screens = linkedMapOf("home" to "الرئيسية").apply { putAll(boxes); putAll(StaffSections(profile!!)); put("password","تغيير كلمة المرور") }
             StaffChoice("انتقل إلى شاشة", section, screens.toList()) { next ->
                 letter=null; pendingLetter=null; section=next; page=1; query=""; search=""
             }
         }
         if(section=="password"){
+          Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(oldPassword,{oldPassword=it},label={Text("كلمة المرور الحالية")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(input,{input=it},label={Text("كلمة المرور الجديدة")},visualTransformation=PasswordVisualTransformation())
+            val mismatch = confirmation.isNotEmpty() && confirmation != input
+            OutlinedTextField(confirmation,{confirmation=it},label={Text("تأكيد كلمة المرور الجديدة")},singleLine=true,
+                isError=mismatch,visualTransformation=PasswordVisualTransformation())
+            if (mismatch) Text("كلمتا المرور غير متطابقتين.",color=MaterialTheme.colorScheme.error)
             Text("اختر كلمة مرور جديدة من 12 إلى 128 حرفًا تختلف عن الحالية.")
-            val valid = oldPassword.length in 1..128 && input.isNotBlank() && input.length in 12..128 && oldPassword != input
+            val valid = oldPassword.length in 1..128 && input.isNotBlank() && input.length in 12..128 && oldPassword != input && input == confirmation
             Button(enabled=!busy&&valid,onClick={mutate("/api/auth/password","PUT",JSONObject().put("password",input).put("currentPassword",oldPassword)){signOut()}}){Text("حفظ وتسجيل الدخول مجددًا")}
+          }
             return
         }
         if(data==null){if(error.isBlank())CircularProgressIndicator();return}
@@ -288,30 +304,48 @@ class StaffActivity : ComponentActivity() {
         }else if(section=="citizenGovernance" && section in StaffSections(profile!!)){
             CitizenGovernance(token,profile!!)
         }else if(section in StaffSections(profile!!)){ StaffModule(section,token,profile!!,{letter=it},{signOut()}) }else if(section in boxes){
-            Text(boxes.getValue(section),style=MaterialTheme.typography.headlineMedium)
-            OutlinedTextField(query,{query=it},label={Text("بحث في المراسلات")},singleLine=true,trailingIcon={TextButton(onClick={page=1;search=query.trim()}){Text("بحث")}})
-            if(section=="inbox"){
-                TextButton(onClick={filters=!filters}){Text("تصفية الوارد")}
-                if(filters){
-                    StaffChoice("المكتب المصدر",source,listOf("" to "جميع المكاتب")+officeNames){source=it;page=1}
-                    StaffChoice("الأولوية",priority,listOf("" to "جميع الأولويات","normal" to "عادية","urgent" to "عاجلة","top_urgent" to "عاجلة جدًا")){priority=it;page=1}
+            val officeMap = remember(officeNames) { officeNames.toMap() }
+            val letters = remember(data,section,statusFilter,recipient) {
+                data?.optJSONArray("letters").records().filter {
+                    section!="outbox" || ((statusFilter.isEmpty() || it.optString("status")==statusFilter) &&
+                        (recipient.isEmpty() || it.optString("originalDestinationOfficeId")==recipient))
                 }
             }
-            if(section=="inbox")Row{
-                TextButton(enabled=page>1,onClick={page--}){Text("السابق")}
-                TextButton(enabled=page*25<(data?.optInt("total")?:0),onClick={page++}){Text("التالي")}
-            }
-            var statusFilter by remember(section){mutableStateOf("")}
-            if(section=="outbox"){
-                StaffChoice("حالة المراسلة",statusFilter,listOf("" to "جميع الحالات")+statuses.toList()){statusFilter=it}
-                if("new" in StaffSections(profile!!)) TextButton(onClick={section="new"}){Text("مراسلة جديدة")}
-            }
-            val letters=data?.optJSONArray("letters").records().filter{section!="outbox" || statusFilter.isEmpty() || it.optString("status")==statusFilter}
-            if(letters.isEmpty())Text("لا توجد مراسلات مطابقة.")
-            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                item {
+                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text(boxes.getValue(section),style=MaterialTheme.typography.headlineMedium)
+                        OutlinedTextField(query,{query=it},label={Text("بحث في المراسلات")},singleLine=true,trailingIcon={TextButton(onClick={page=1;search=query.trim()}){Text("بحث")}})
+                        if(section=="inbox"){
+                            TextButton(onClick={filters=!filters}){Text("تصفية الوارد")}
+                            if(filters){
+                                StaffChoice("حجم الصفحة",pageSize.toString(),listOf(10,25,50).map { it.toString() to "$it مراسلة في الصفحة" }) {
+                                    pageSize=it.toInt(); page=1
+                                }
+                                StaffChoice("المكتب المصدر",source,listOf("" to "جميع المكاتب")+officeNames){source=it;page=1}
+                                StaffChoice("الأولوية",priority,listOf("" to "جميع الأولويات","normal" to "عادية","urgent" to "عاجلة","top_urgent" to "عاجلة جدًا")){priority=it;page=1}
+                            }
+                        }
+                        if(section=="inbox"){
+                            val total = data?.optInt("total") ?: 0
+                            val pages = maxOf(1, (total + pageSize - 1) / pageSize)
+                            Text("صفحة $page من $pages")
+                            Row{
+                            TextButton(enabled=page>1,onClick={page--}){Text("السابق")}
+                            TextButton(enabled=page<pages,onClick={page++}){Text("التالي")}
+                        }
+                        }
+                        if(section=="outbox"){
+                            StaffChoice("الجهة المستلمة",recipient,listOf("" to "جميع الجهات")+officeNames){recipient=it}
+                            StaffChoice("حالة المراسلة",statusFilter,listOf("" to "جميع الحالات")+statuses.toList()){statusFilter=it}
+                            if("new" in StaffSections(profile!!)) TextButton(onClick={section="new"}){Text("مراسلة جديدة")}
+                        }
+                        if(letters.isEmpty())Text("لا توجد مراسلات مطابقة.")
+                    }
+                }
                 items(letters, key = { it.getString("id") }) { row ->
                     LetterCard(row.optString("title"), row.optString("referenceNumber"),
-                        officeNames.find { it.first == row.optString("sourceOfficeId") }?.second.orEmpty(),
+                        officeMap[row.optString(if (section=="outbox") "originalDestinationOfficeId" else "sourceOfficeId")].orEmpty(),
                         row.optString("sentAt", row.optString("createdAt")).take(10),
                         statuses[row.optString("status")] ?: row.optString("status")) { letter = row.getString("id") }
                 }
@@ -327,7 +361,7 @@ class StaffActivity : ComponentActivity() {
             StaffSections(profile!!).forEach { (key,label) -> GlassButton(label,Modifier.fillMaxWidth().padding(vertical=3.dp)){section=key} }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
         }
         }
-        if(letter==null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+        if(letter==null && !compact)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
             listOf("home" to "الرئيسية","inbox" to "الوارد","outbox" to "الصادر").forEach{(key,label)->
                 TextButton(enabled=!busy,onClick={page=1;query="";search="";section=key}){Text(label)}
             }

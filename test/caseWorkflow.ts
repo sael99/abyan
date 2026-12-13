@@ -451,6 +451,43 @@ async function testWorkflow() {
     await request('edu.clerk', route(plan.id) + '/archive-view', 204, 'POST');
     await request('finance.manager', route(plan.id) + '/archive-view', 404, 'POST');
 
+    if (!withEmulators) {
+      const sender = 'edu.clerk';
+      const { letter: circular } = await request(sender, '/letters', 201, 'POST', {
+        title: 'تعميم تجريبي', body: 'اختبار التوزيع على جميع الجهات النشطة', destinationOfficeId: 'health', isCircular: true,
+      });
+      const send = route(circular.id) + '/send';
+      await request(sender, send, 400, 'POST');
+      await approve(circular.id, sender, 'edu.manager');
+      const { letter: sent } = await request(sender, send, 200, 'POST');
+      await request(sender, send, 400, 'POST');
+      const { offices } = await request(sender, '/offices', 200);
+      const recipients = offices.map((o: {id:string}) => o.id).filter((id:string) =>
+        ![sent.sourceOfficeId, 'sensitive_complaints', 'governor_finance'].includes(id));
+      assert.ok(recipients.length >= 3);
+      assert.deepEqual([...sent.receivedOffices].sort(), recipients.sort());
+      for (const actor of [health, governor, 'finance.manager']) {
+        const { letter } = await request(actor, route(circular.id), 200);
+        assert.equal(letter.referenceNumber, sent.referenceNumber);
+      }
+      console.log('Circular delivered to ' + recipients.length + ' eligible offices. Approval and no duplicates verified.');
+      async function circularNotice(actor: string) {
+        const { notifications } = await request(actor, '/notifications', 200);
+        const matches = notifications.filter((n:{letterId:string}) => n.letterId === circular.id);
+        assert.equal(matches.length, 1);
+        return matches[0];
+      }
+      const notice = await circularNotice(health);
+      assert.equal(notice.isRead, false);
+      const readPath = '/notifications/' + notice.id + '/read';
+      await request(sender, readPath, 404, 'POST');
+      assert.equal((await circularNotice(health)).isRead, false);
+      await request(health, readPath, 200, 'POST');
+      assert.equal((await circularNotice(health)).isRead, true);
+      assert.equal((await circularNotice(governor)).isRead, false);
+      console.log('Local notification read state isolated between offices.');
+    }
+
     const { letter: paper } = await request('edu.clerk', '/letters', 201, 'POST', {
       title: 'تسجيل وارد ورقي', body: 'أصل ورقي وارد.', destinationOfficeId: ocr ? 'health' : 'finance',
       paperIntake: { sender: 'جهة خارجية', reference: 'WR-2026-042', receivedOn: '2026-11-12' },

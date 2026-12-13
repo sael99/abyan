@@ -161,3 +161,10 @@ tap(find("سري"))
 find("لا توجد سجلات.",scroll=1)
 shot("07-archive-filters")
 print("PASS: archive filters by paper intake and confidentiality")
+for size, density in [("810x1440","360"), ("1800x2560","360")]:
+    adb("shell","wm","size",size)
+
+    time.sleep(2)
+    find("لا توجد سجلات.",scroll=1)
+    shot("08-archive-"+size)
+    print("PASS: filtered archive visible at",size,density)

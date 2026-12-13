@@ -72,6 +72,18 @@ const upload = multer({
   },
 });
 
+const singleAttachment = upload.single('file');
+const receiveAttachment: express.RequestHandler = (req, res, next) => {
+  singleAttachment(req, res, (error: unknown) => {
+    if (!(error instanceof multer.MulterError)) return next(error);
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'حجم الملف يتجاوز الحد المسموح به (5 ميغابايت)' });
+      return;
+    }
+    res.status(400).json({ error: 'أرسل مرفقًا واحدًا في حقل الملف' });
+  });
+};
+
 import { OFFICES, saveOffice, getTechnicalSettings, saveTechnicalSettings } from './officeRegistry.js';
 export { OFFICES };
 
@@ -273,7 +285,7 @@ app.post('/api/letters/:id/archive-view', authenticateToken, async (req: Authent
   }
 });
 
-app.post('/api/letters/:id/case-followup', authenticateToken, requireRole(['clerk', 'manager']), upload.single('file'),
+app.post('/api/letters/:id/case-followup', authenticateToken, requireRole(['clerk', 'manager']), receiveAttachment,
   async (req: AuthenticatedRequest, res: Response) => {
     const action = req.body?.action;
     if (action !== 'request' && action !== 'respond' && action !== 'acknowledge') {
@@ -490,7 +502,7 @@ app.post(
   '/api/letters/:id/attachments',
   authenticateToken,
   requireRole(['clerk', 'manager']),
-  upload.single('file'),
+  receiveAttachment,
   async (req: AuthenticatedRequest, res: Response) => {
     let uploadedStoragePath: string | null = null;
     let createdAttachmentId: string | null = null;
@@ -575,6 +587,9 @@ app.post(
           .doc(attachmentId)
           .set(attachment);
       } catch (err) {
+        if (postgres || isCloudFirestoreAvailable()) {
+          throw { status: 503, message: 'تعذّر تسجيل المرفق. أعد المحاولة لاحقًا.' };
+        }
         console.warn('Firestore attachment doc write fallback:', err);
       }
 
@@ -640,9 +655,6 @@ app.delete(
         return;
       }
 
-      // حذف الملف المادي
-      await deletePrivateAttachment(target.storagePath, target.id);
-
       // حذف السجل من قاعدة البيانات
       try {
         const db = getAdminFirestore();
@@ -653,9 +665,13 @@ app.delete(
           .doc(target.id)
           .delete();
       } catch (err) {
+        if (postgres || isCloudFirestoreAvailable()) {
+          throw { status: 503, message: 'تعذّر حذف سجل المرفق. أعد المحاولة لاحقًا.' };
+        }
         console.warn('Firestore attachment doc delete fallback:', err);
       }
 
+      await deletePrivateAttachment(target.storagePath, target.id);
       localAttachmentsMap.set(
         letter.id,
         attachments.filter(a => a.id !== target.id)
@@ -800,7 +816,7 @@ app.post(
   '/api/notifications/:id/read',
   authenticateToken,
   (req: AuthenticatedRequest, res: Response) => {
-    markNotificationRead(req.params.id);
+    if (!markNotificationRead(req.params.id, req.user!.officeId)) { res.sendStatus(404); return; }
     res.json({ success: true });
   }
 );

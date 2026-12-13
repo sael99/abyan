@@ -22,7 +22,7 @@ async function activeDelegation(officeId: OfficeId): Promise<Delegation | undefi
 }
 
 export async function canApprove(user: AppUser, transaction?: FirebaseFirestore.Transaction): Promise<boolean> {
-  if (isPlatformAdmin(user)) return false;
+  if (user.isActive !== true || isPlatformAdmin(user)) return false;
   if (user.role === 'manager') return true;
   if (user.role !== 'clerk') return false;
   try {
@@ -30,11 +30,12 @@ export async function canApprove(user: AppUser, transaction?: FirebaseFirestore.
     const delegation = transaction
       ? (await transaction.get(db!.collection('approvalDelegations').doc(user.officeId))).data() as Delegation | undefined
       : await activeDelegation(user.officeId);
-    if (!delegation || delegation.delegateUid !== user.uid || Date.parse(delegation.expiresAt) <= Date.now()) return false;
+    if (!delegation || delegation.officeId !== user.officeId || delegation.delegateUid !== user.uid
+      || !(Date.parse(delegation.expiresAt) > Date.now())) return false;
     const manager = transaction
       ? (await transaction.get(db!.collection('users').doc(delegation.managerUid))).data() as AppUser | undefined
       : await getUserProfile(delegation.managerUid);
-    return manager?.isActive === true && manager.role === 'manager' && manager.officeId === user.officeId;
+    return manager?.isActive === true && !isPlatformAdmin(manager) && manager.role === 'manager' && manager.officeId === user.officeId;
   } catch (error) {
     console.error('Approval delegation lookup failed:', error);
     return false;
@@ -55,7 +56,7 @@ export async function getDelegationSettings(manager: AppUser) {
 }
 
 export async function setDelegation(manager: AppUser, delegateUid: unknown, expiration: unknown): Promise<void> {
-  if (manager.role !== 'manager') throw { status: 403, message: 'إدارة التفويض من صلاحية مدير المكتب' };
+  if (manager.isActive !== true || isPlatformAdmin(manager) || manager.role !== 'manager') throw { status: 403, message: 'إدارة التفويض من صلاحية مدير المكتب' };
   let value: Delegation | undefined;
   if (delegateUid !== null) {
     if (typeof delegateUid !== 'string' || typeof expiration !== 'string'

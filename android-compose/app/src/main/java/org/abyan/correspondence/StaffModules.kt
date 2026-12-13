@@ -10,6 +10,21 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.Instant
+
+private val requestKinds = mapOf("complaint" to "شكوى", "suggestion" to "مقترح", "report" to "بلاغ خدمي")
+private val requestStatuses = mapOf(
+    "received" to "تم الاستلام", "processing" to "قيد المعالجة",
+    "awaiting_citizen" to "بانتظار استكمال البيانات", "answered" to "تم الرد — بانتظار تأكيد الحل", "closed" to "مغلق"
+)
+private val workActions = mapOf(
+    "submit" to "إحالة المسودة للاعتماد", "approve" to "مراجعة واعتماد المراسلة",
+    "send" to "إرسال المراسلة المعتمدة", "consultation" to "إعداد طلب إفادة",
+    "opinion" to "إعداد الإفادة", "final_reply" to "إعداد الرد النهائي",
+    "clarification" to "استكمال البيانات المطلوبة", "acknowledge" to "تأكيد استلام الرد النهائي"
+)
+private fun JSONObject.presentText(key:String) = if (isNull(key)) "" else optString(key)
+private fun JSONObject.deadlineInstant() = runCatching { Instant.parse(optString("deadline")) }.getOrNull()
 
 internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     if(user.optString("role")!="reader"){
@@ -41,6 +56,11 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     var notice by remember(section){mutableStateOf("")}
     var busy by remember(section){mutableStateOf(false)}
     var citizenRef by remember(section){mutableStateOf("")}
+    var kind by remember(section){mutableStateOf("")}
+    var status by remember(section){mutableStateOf("")}
+    var after by remember(section){mutableStateOf("")}
+    var overdueOnly by remember(section){mutableStateOf(false)}
+    var showService by remember(section){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     var archiveQuery by remember(section){mutableStateOf("")}
     var appliedQuery by remember(section){mutableStateOf("")}
@@ -49,7 +69,9 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         "retention"->"/api/archive-retention"
         "notifications"->"/api/notifications"
         "work"->"/api/work-items"
-        "citizen"->"/api/citizen/requests"
+        "citizen"->"/api/citizen/requests" + listOf("kind" to kind,"status" to status,"after" to after)
+            .filter { it.second.isNotEmpty() }.joinToString("&") { it.first+"="+part(it.second) }
+            .let { if(it.isBlank()) "" else "?"+it }
         "cases"->"/api/case-archive?search="+part(appliedQuery)
         "analytics"->"/api/analytics"
         "audit"->"/api/audit-events"
@@ -62,13 +84,14 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         else->"/api/offices"
     }
     fun failed(e:Exception){if(e is CancellationException)throw e;if(e is StaffError&&e.status==401)expired() else error=staffMessage(e)}
-    LaunchedEffect(section,version){
+    LaunchedEffect(section,version,path,token){
         error=""
+        if(section=="citizen") data=null
         try{
             val response=staffRequest(path,token)
             offices=when(section){
                 "new","offices"->response.optJSONArray("offices").records()
-                "accounts","directory","cases"->staffRequest("/api/offices",token).optJSONArray("offices").records()
+                "accounts","directory","cases","analytics"->staffRequest("/api/offices",token).optJSONArray("offices").records()
                 else->emptyList()
             }
             data=response
@@ -90,6 +113,17 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         if(error.isNotBlank()){Text(error);TextButton(onClick={version++}){Text("تحديث")}}
         if(notice.isNotEmpty())Text(notice)
         if(data==null && error.isBlank()) CircularProgressIndicator()
+        if(section=="citizen" && citizenRef.isEmpty()){
+            StaffChoice("النوع",kind,listOf("" to "كل الأنواع")+requestKinds.toList()){kind=it;after=""}
+            StaffChoice("الحالة",status,listOf("" to "كل الحالات")+requestStatuses.toList()){status=it;after=""}
+            if(after.isNotEmpty()) TextButton(onClick={after=""}){Text("الصفحة الأولى")}
+        }
+        if(section=="analytics" || section=="audit") TextButton(onClick={version++}){Text("تحديث")}
+        if(section=="work"){
+            LaunchedEffect(version){kotlinx.coroutines.delay(30_000);version++}
+            TextButton(onClick={showService=!showService}){Text("بطاقة خدمة طلب الإفادة المالية")}
+            if(showService) Text("مالك الخدمة مكتب المحافظ. مدة كل مرحلة ثلاثة أيام ويُرفع التأخير إلى مدير المكتب المسؤول.\nمكتب الصحة · إعداد الطلب وإرساله · مدير الصحة\nمكتب المحافظ · طلب الإفادة · مدير مكتب المحافظ\nالمالية الداخلية لمكتب المحافظ · إعداد الإفادة · مدير المالية الداخلية\nمكتب المحافظ · إرسال الرد وإغلاق المعاملة · مدير مكتب المحافظ")
+        }
         if(section=="cases"){
             OutlinedTextField(archiveQuery,{archiveQuery=it},label={Text("بحث في أرشيف المعاملات")})
             TextButton(onClick={appliedQuery=archiveQuery.trim();version++}){Text("بحث")}
@@ -121,23 +155,78 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
             "analytics"->{
                 val a=result.getJSONObject("analytics")
                 mapOf("totalLetters" to "إجمالي المراسلات","inboxCount" to "الوارد","outboxCount" to "الصادر","archivedCount" to "المؤرشف","urgentCount" to "العاجل").forEach{(key,label)-> Text("$label · "+a.optInt(key))}
-                a.optJSONArray("officeBreakdown").records().forEach{Text(it.optString("name")+" · "+it.optInt("count"))}
+                if(!a.isNull("completedRate")) Text("نسبة الإنجاز · "+a.optString("completedRate")+"٪")
+                val labels=mapOf("draft" to "مسودة قيد الإعداد","pending" to "قيد الاعتماد من المدير","approved" to "معتمدة جاهزة للإرسال","sent" to "مرسلة رسمياً ومستلمة")
+                a.optJSONArray("statusBreakdown").records().forEach{entry->
+                    val count=entry.optInt("count")
+                    val percentage=Math.round(count*100.0/a.optInt("totalLetters").coerceAtLeast(1))
+                    Text((labels[entry.optString("status")]?:entry.optString("status"))+" · $count ($percentage٪)")
+                }
+                a.optJSONArray("officeBreakdown").records().forEach{entry->
+                    val id=entry.optString("officeId")
+                    val name=offices.find{it.optString("id")==id}?.optString("nameAr")?:entry.presentText("name").ifBlank{id}
+                    Text(name+" · "+entry.optInt("count"))
+                }
             }
             "work","cases","citizen","audit"->if(section=="citizen" && citizenRef.isNotEmpty()){
                 StaffCitizen(token,user,citizenRef,{citizenRef="";version++},expired)
             }else{
                 val field=mapOf("work" to "items","cases" to "cases","citizen" to "items","audit" to "events").getValue(section)
                 val allRows=result.optJSONArray(field).records()
-                val rows=if(section=="cases") archiveFilters(allRows,offices) else allRows
+                val now=Instant.now()
+                val rows=when(section){
+                    "cases" -> archiveFilters(allRows,offices)
+                    "work" -> {
+                        val late=allRows.filter { it.deadlineInstant()?.isBefore(now)==true }
+                        Text("${allRows.size} إجراء · ${late.size} متأخر")
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked=overdueOnly,onCheckedChange={overdueOnly=it})
+                            Text("المتأخرة فقط")
+                        }
+                        if(overdueOnly) late else allRows
+                    }
+                    else -> allRows
+                }
                 if(rows.isEmpty())Text("لا توجد سجلات.")
                 rows.forEach{row->GlassPanel{Column{
                     when(section){
-                        "audit"->{Text(row.optString("details"));Text(row.optString("performedByName")+" · "+row.optString("letterReference"))}
-                        "work"->TextButton(onClick={open(row.getString("letterId"))}){Text(row.optString("title")+" · "+row.optString("referenceNumber"))}
+                        "audit"->{
+                            val role=when(row.optString("performedByRole")){"manager"->"مدير المكتب";"clerk"->"موظف مراسلات";"reader"->"مطّلع ومفتش";else->""}
+                            Text(row.presentText("action")+" · "+row.presentText("letterReference"))
+                            Text(row.presentText("details"))
+                            Text(row.presentText("performedByName")+" · "+role)
+                            Text(row.presentText("timestamp"))
+                        }
+                        "work"->TextButton(onClick={open(row.getString("letterId"))}){Column{
+                            Text(row.optString("title")+" · "+row.optString("referenceNumber"))
+                            when(row.presentText("reviewerOffice")){
+                                "governor_finance"->Text("المالية الداخلية لمكتب المحافظ")
+                                "planning"->Text("مكتب التخطيط")
+                                else->Unit
+                            }
+                            runCatching { Instant.parse(row.optString("receivedAt")) }.getOrNull()?.let{
+                                Text("منذ "+java.time.Duration.between(it,now).toHours().coerceAtLeast(0)+" ساعة")
+                            }
+                            Text(listOfNotNull(workActions[row.optString("action")],row.presentText("assignee").ifBlank{null},if(row.optBoolean("monitorOnly"))"للمتابعة" else null).joinToString(" · "))
+                            row.presentText("blockedReason").takeIf{it.isNotBlank()}?.let{Text(it)}
+                            row.presentText("escalatedAt").takeIf{it.isNotBlank()}?.let{Text("صُعّد للمدير في "+it)}
+                            row.deadlineInstant()?.let{
+                                val label=if(it.isBefore(now)) "متأخر" else if(it.isBefore(now.plusSeconds(86400))) "قريب الاستحقاق" else "الاستحقاق"
+                                Text(label+" · "+it.atZone(java.time.ZoneId.of("Asia/Aden")).toLocalDate())
+                            }
+                        }}
                         "cases"->{Text(row.optString("title"));row.optJSONObject("ocrMatch")?.let{Text(it.optString("fileName")+" · "+it.optString("snippet"))};row.optJSONArray("documents").records().forEach{doc->TextButton(enabled=!busy,onClick={scope.launch{try{val id=doc.getString("id");staffRequest("/api/letters/"+part(id)+"/archive-view",token,"POST",JSONObject());open(id)}catch(e:Exception){failed(e)}}}){Text(doc.optString("title"))}}}
-                        else->TextButton(onClick={citizenRef=row.getString("reference")}){Text(row.optString("reference")+" · "+row.optString("subject"))}
+                        else->TextButton(onClick={citizenRef=row.getString("reference")}){Column{
+                            val state=row.optString("status")
+                            if(row.presentText("escalatedAt").isNotBlank() && state !in setOf("closed","answered")) Text("متأخر — مصعّد للمتابعة")
+                            Text((if(row.optBoolean("sensitive")) "مقيّد · " else "")+row.optString("reference")+" · "+row.optString("subject"))
+                            Text(listOfNotNull(requestKinds[row.optString("kind")],requestStatuses[state],row.presentText("createdAt").take(10).ifBlank{null}).joinToString(" · "))
+                        }}
                     }
                 }}}
+                if(section=="citizen") result.presentText("next").takeIf{it.isNotBlank()}?.let{cursor->
+                    TextButton(onClick={after=cursor}){Text("الصفحة التالية")}
+                }
             }
             else->key(section,version){StaffEditor(section,user,result,offices,busy){url,method,body->save(url,method,body)}}
         }

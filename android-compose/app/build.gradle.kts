@@ -34,8 +34,8 @@ android {
         applicationId = "org.abyan.correspondence.compose"
         minSdk = 26
         targetSdk = 35
-        versionCode = System.getenv("APP_VERSION_CODE")?.toInt() ?: 3
-        versionName = System.getenv("APP_VERSION_NAME") ?: "1.2"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toInt() ?: 4
+        versionName = System.getenv("APP_VERSION_NAME") ?: "1.3"
     }
     buildFeatures { compose = true }
     compileOptions {

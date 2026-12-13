@@ -35,11 +35,12 @@ export function validateMagicBytes(buffer: Buffer, declaredType: string, filenam
 
   // PDF: %PDF- (0x25 0x50 0x44 0x46)
   if (
-    buffer.length >= 4 &&
+    buffer.length >= 5 &&
     buffer[0] === 0x25 &&
     buffer[1] === 0x50 &&
     buffer[2] === 0x44 &&
-    buffer[3] === 0x46
+    buffer[3] === 0x46 &&
+    buffer[4] === 0x2D
   ) {
     if (ext === '.pdf' && (declaredType === 'application/pdf' || !declaredType)) {
       return { valid: true, mimeType: 'application/pdf' };
@@ -72,13 +73,6 @@ export function validateMagicBytes(buffer: Buffer, declaredType: string, filenam
   ) {
     if (['.jpg', '.jpeg'].includes(ext) && (['image/jpeg', 'image/jpg'].includes(declaredType) || !declaredType)) {
       return { valid: true, mimeType: 'image/jpeg' };
-    }
-  }
-
-  // Flexible check for standard valid PDF documents starting with %PDF
-  if (buffer.length >= 4 && buffer.toString('ascii', 0, 4) === '%PDF') {
-    if (ext === '.pdf') {
-      return { valid: true, mimeType: 'application/pdf' };
     }
   }
 
