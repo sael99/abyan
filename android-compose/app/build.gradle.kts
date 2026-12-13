@@ -49,6 +49,7 @@ dependencies {
         implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
         implementation("com.google.firebase:firebase-config")
         implementation("com.google.firebase:firebase-messaging")
+        implementation("androidx.fragment:fragment:1.8.5")
     }
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
