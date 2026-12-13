@@ -82,10 +82,10 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <form
             onSubmit={handleSearchSubmit}
-            className="relative"
+            className="relative shrink-0"
           >
             <input
               type="text"

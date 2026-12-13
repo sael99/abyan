@@ -172,7 +172,7 @@ find("عدد الملفات المؤرشفة · 1",scroll=1)
 find("ملف ورقي تجريبي",scroll=1)
 tap(find("جميع الدرجات",scroll=-1))
 tap(find("سري"))
-find("لا توجد سجلات.",scroll=1)
+find("لا توجد معاملات مغلقة تطابق البحث.",scroll=1)
 shot("07-archive-filters")
 print("PASS: archive filters by paper intake and confidentiality")
 for size, density in [("810x1440","360"), ("1800x2560","360")]:
@@ -181,6 +181,6 @@ for size, density in [("810x1440","360"), ("1800x2560","360")]:
     time.sleep(2)
     actual=adb("shell","wm","size").splitlines()[-1].split()[-1]
     assert actual==size,(size,actual)
-    find("لا توجد سجلات.",scroll=1)
+    find("لا توجد معاملات مغلقة تطابق البحث.",scroll=1)
     shot("08-archive-"+size)
     print("PASS: filtered archive visible at",size,density)
