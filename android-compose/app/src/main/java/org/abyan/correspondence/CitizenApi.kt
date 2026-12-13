@@ -17,12 +17,14 @@ internal object CitizenApi {
     private fun checked(c:HttpURLConnection) {
         if(c.responseCode !in 200..299){
             val text=c.errorStream?.bufferedReader()?.use{it.readText()}.orEmpty()
-            throw IllegalArgumentException(runCatching{JSONObject(text).getString("error")}.getOrDefault("تعذّر إتمام الطلب. حاول مجددًا."))
+            val message=runCatching{JSONObject(text).getString("error")}.getOrDefault("تعذّر إتمام الطلب. حاول مجددًا.")
+            if(c.responseCode==401) throw StaffError(401,message)
+            throw IllegalArgumentException(message)
         }
     }
     private suspend fun <T> request(path:String,block:(HttpURLConnection)->T):T = withContext(Dispatchers.IO){
         val c=connection("/api/citizen/$path")
-        try{block(c)}catch(e:IOException){throw IllegalStateException("تعذّر الاتصال بالمنصة. أعد المحاولة عند عودة الإنترنت.",e)}finally{c.disconnect()}
+        try{block(c)}catch(e:StaffError){throw e}catch(e:IOException){throw IllegalStateException("تعذّر الاتصال بالمنصة. أعد المحاولة عند عودة الإنترنت.",e)}finally{c.disconnect()}
     }
     private fun writeJson(c:HttpURLConnection,body:JSONObject){
         c.requestMethod="POST"; c.doOutput=true; c.setRequestProperty("Content-Type","application/json")
@@ -46,6 +48,22 @@ internal object CitizenApi {
     suspend fun upload(cr:ContentResolver,file:JSONObject,credentials:JSONObject)=request("files"){c->
         sendFile(c,cr,file,credentials)
         checked(c)
+    }
+    suspend fun staffUpload(cr:ContentResolver,reference:String,token:String,file:JSONObject,shared:Boolean) =
+        request("requests/${part(reference)}/files") { c ->
+            c.setRequestProperty("Authorization","Bearer $token")
+            sendFile(c,cr,file,JSONObject().put("public",shared.toString()))
+            checked(c)
+        }
+
+    suspend fun staffDownload(cr:ContentResolver,uri:Uri,reference:String,token:String,id:String,
+                              variant:String,reason:String) = request("requests/${part(reference)}/files/${part(id)}/$variant") { c ->
+        require(variant in setOf("original","redacted","download"))
+        c.setRequestProperty("Authorization","Bearer $token")
+        if(variant=="original") writeJson(c,JSONObject().put("reason",reason))
+        checked(c)
+        val out=cr.openOutputStream(uri)?:error("تعذّر فتح ملف الحفظ.")
+        out.use{target->c.inputStream.use{it.copyTo(target)}}
     }
     fun sendFile(c:HttpURLConnection,cr:ContentResolver,file:JSONObject,credentials:JSONObject){
         val boundary=UUID.randomUUID().toString()

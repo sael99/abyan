@@ -72,6 +72,7 @@ class CitizenActivity:ComponentActivity(){
         var offices by remember{mutableStateOf(emptyList<JSONObject>())}
         var reload by remember{mutableIntStateOf(0)}
         var optionError by remember{mutableStateOf(false)}
+        var simulation by remember{mutableStateOf(false)}
         val files=objects(f.optJSONArray("files"))
         fun update(k:String,v:Any){
             val next=JSONObject(raw).put(k,v)
@@ -80,7 +81,12 @@ class CitizenActivity:ComponentActivity(){
         }
         fun persist(s:String){check(drafts.edit().putString(entry,s).commit()){"تعذّر حفظ المسودة على الجهاز."}}
         LaunchedEffect(reload){
-            try{offices=objects(CitizenApi.json("options").getJSONArray("offices"));optionError=false}
+            try{
+                val options=CitizenApi.json("options")
+                offices=objects(options.getJSONArray("offices"))
+                simulation=options.optString("smsMode")=="simulation"
+                optionError=false
+            }
             catch(e:Exception){if(e is CancellationException)throw e;optionError=true}
         }
         val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
@@ -102,7 +108,9 @@ class CitizenActivity:ComponentActivity(){
                         if(data.text("latitude").isNotBlank()||data.text("longitude").isNotBlank()){
                             val lat=data.text("latitude").toDoubleOrNull();val lon=data.text("longitude").toDoubleOrNull()
                             require(lat!=null && lat in -90.0..90.0 && lon!=null && lon in -180.0..180.0){"تحقق من إحداثيات الموقع."}
-                            body.put("location",JSONObject().put("latitude",lat).put("longitude",lon).put("accuracy",data.text("accuracy").toDoubleOrNull()?:0.0))
+                            val accuracy=data.text("accuracy").ifBlank{"0"}.toDoubleOrNull()
+                            require(accuracy!=null&&accuracy.isFinite()&&accuracy>=0){"تحقق من دقة الموقع."}
+                            body.put("location",JSONObject().put("latitude",lat).put("longitude",lon).put("accuracy",accuracy))
                         }
                         if(kind!="complaint" || !data.optBoolean("sensitive")){body.remove("sensitive");body.remove("complainedOfficeId");body.remove("redactionTerms")}
                         val reference=CitizenApi.json("submit",body).getString("reference")
@@ -128,12 +136,26 @@ class CitizenActivity:ComponentActivity(){
             if(busy){CircularProgressIndicator();Text("جارٍ الإرسال…")}
             else if(f.text("reference").isNotEmpty()){
                 Text("رقم المتابعة: "+f.getString("reference"))
-                if(files.isNotEmpty())GlassButton("إعادة رفع المرفقات المتبقية · ${files.size}"){send()}
+                if(files.isNotEmpty()){
+                    GlassButton("إعادة رفع المرفقات المتبقية · ${files.size}"){send()}
+                    files.forEachIndexed{i,file->
+                        GlassButton("تخطي رفع "+file.getString("name")){
+                            val next=JSONObject(raw).put("files",JSONArray(files.filterIndexed{n,_->n!=i})).toString()
+                            try{persist(next);raw=next;message="تم التخطي. يمكنك إضافة ملف من شاشة المتابعة."}
+                            catch(e:Exception){message=e.message.orEmpty()}
+                        }
+                    }
+                }
                 GlassButton("متابعة الطلب",primary=true){startActivity(Intent(this@CitizenActivity,CitizenActivity::class.java).setData(Uri.parse("$ORIGIN/services/track?reference="+Uri.encode(f.getString("reference")))))}
                 if(files.isEmpty())GlassButton("تقديم طلب آخر"){drafts.edit().remove(entry).apply();raw=fresh();reviewing=false;message=""}
             }else if(reviewing){
                 Text(kinds[kind].orEmpty()+" · "+categories[f.text("category")]);Text(f.text("subject"));Text(f.text("details"));Text("رقم الجوال: "+f.text("phone"))
-                if(f.optBoolean("sensitive"))Text("شكوى ذات مراجعة مقيدة",color=Accent)
+                if(kind=="complaint"&&f.optBoolean("sensitive"))Text("شكوى ذات مراجعة مقيدة",color=Accent)
+                listOf("districtId" to "المديرية","suggestedOfficeId" to "الجهة المقترحة").forEach{(field,label)->
+                    offices.find{it.optString("id")==f.text(field)}?.let{Text("$label · "+it.optString("nameAr"))}
+                }
+                if(f.text("latitude").isNotBlank())Text("الموقع · "+f.text("latitude")+"، "+f.text("longitude"))
+                if(f.optBoolean("smsConsent"))Text("محاكاة الرسائل مفعّلة، لا تُرسل رسائل فعلية.")
                 files.forEach{Text(it.getString("name"))}
                 Text("تُحفظ نسخة خاصة على الجهاز عند الإرسال لتستطيع إعادة المحاولة إذا انقطع الاتصال.")
                 GlassButton("تأكيد وإرسال",Modifier.fillMaxWidth(),true){send()};GlassButton("العودة للتعديل"){reviewing=false}
@@ -143,6 +165,10 @@ class CitizenActivity:ComponentActivity(){
                 Field("الموضوع",f.text("subject"),150){update("subject",it)}
                 Field("التفاصيل",f.text("details"),5000,true){update("details",it)}
                 Field("رقم الجوال",f.text("phone"),32,keyboard=KeyboardType.Phone){update("phone",it)}
+                if(simulation||f.optBoolean("smsConsent"))Row{
+                    Checkbox(f.optBoolean("smsConsent"),{update("smsConsent",it)})
+                    Text("الموافقة على محاكاة الرسائل النصية فقط")
+                }
                 val options=offices.associate{it.getString("id") to it.getString("nameAr")}
                 if(optionError)GlassButton("إعادة تحميل الجهات عند الاتصال"){reload++}
                 Choice("المديرية",f.text("districtId"),mapOf("" to "اختياري")+offices.filter{it.optString("category")=="directorate"}.associate{it.getString("id") to it.getString("nameAr")}){update("districtId",it)}
@@ -155,7 +181,14 @@ class CitizenActivity:ComponentActivity(){
                     }
                 }
                 var coords by rememberSaveable{mutableStateOf(f.text("latitude").isNotEmpty())}
-                GlassButton("إحداثيات الموقع (اختياري)"){coords=!coords}
+                GlassButton(if(coords)"إزالة الموقع" else "إحداثيات الموقع (اختياري)"){
+                    if(coords){
+                        val next=JSONObject(raw)
+                        listOf("latitude","longitude","accuracy").forEach{next.remove(it)}
+                        raw=next.put("submissionKey",UUID.randomUUID().toString()).toString()
+                    }
+                    coords=!coords
+                }
                 if(coords){Field("خط العرض",f.text("latitude"),24){update("latitude",it)};Field("خط الطول",f.text("longitude"),24){update("longitude",it)};Field("دقة الموقع بالأمتار",f.text("accuracy"),12){update("accuracy",it)}}
                 files.forEachIndexed{i,file->GlassButton("إزالة "+file.getString("name")){update("files",JSONArray(files.filterIndexed{n,_->n!=i}))}}
                 if(files.size<3)GlassButton("إضافة مرفق · PDF أو صورة حتى 5 ميغابايت"){pick.launch(arrayOf("application/pdf","image/png","image/jpeg"))}
@@ -179,6 +212,7 @@ class CitizenActivity:ComponentActivity(){
         var message by remember{mutableStateOf("")}
         var busy by remember{mutableStateOf(false)}
         var file by remember{mutableStateOf<JSONObject?>(null)}
+        var rating by remember(reference,secret){mutableStateOf("")}
         val scope=rememberCoroutineScope()
         fun run(task:suspend ()->Unit){
             if(busy)return
@@ -201,13 +235,21 @@ class CitizenActivity:ComponentActivity(){
             val selected=file;val creds=verified
             if(uri!=null && selected!=null && creds!=null)run{CitizenApi.download(contentResolver,uri,selected.getString("id"),creds);message="حُفظ المرفق في المكان المحدد."}
         }
+        val addFile=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+            val creds=verified
+            if(uri!=null&&creds!=null)run{
+                CitizenApi.upload(contentResolver,CitizenApi.fileMeta(contentResolver,uri),creds)
+                message="رُفع المرفق."
+                result=CitizenApi.json("track",creds)
+            }
+        }
         BackHandler(busy){}
         GlassButton("العودة إلى الرئيسية"){if(!busy)finish()}
         GlassPanel{
             Text("متابعة طلب",style=MaterialTheme.typography.headlineSmall)
             if(!busy){
-                Field("رقم الطلب",reference,28){reference=it;result=null;verified=null}
-                Field(if(reference.startsWith("CIT-",true))"رمز المتابعة السابق" else "رقم الجوال",secret,32,keyboard=if(reference.startsWith("CIT-",true))KeyboardType.Password else KeyboardType.Phone){secret=it;result=null;verified=null}
+                Field("رقم الطلب",reference,28){reference=it;result=null;verified=null;note="";message=""}
+                Field(if(reference.startsWith("CIT-",true))"رمز المتابعة السابق" else "رقم الجوال",secret,32,keyboard=if(reference.startsWith("CIT-",true))KeyboardType.Password else KeyboardType.Phone){secret=it;result=null;verified=null;note="";message=""}
                 GlassButton("عرض حالة الطلب",Modifier.fillMaxWidth(),true){
                     run{val creds=credentials();result=null;verified=null;result=CitizenApi.json("track",creds);verified=creds;DevicePush.account(applicationContext,"citizen",creds,false)}
                 }
@@ -217,16 +259,24 @@ class CitizenActivity:ComponentActivity(){
         val data=result?:return
         GlassPanel{
             Text(statuses[data.text("status")]?:data.text("status"),style=MaterialTheme.typography.titleLarge)
+            if(data.text("confirmationDeadline").isNotBlank())Text("مهلة التأكيد · "+data.text("confirmationDeadline"))
+            data.optJSONObject("taskSummary")?.let{Text("جهة التنفيذ · "+it.text("officeName")+" · "+it.text("dueAt").take(10))}
             listOf("officeName" to "الجهة المسؤولة","updatedAt" to "آخر تحديث","deadline" to "الموعد المتوقع","nextStep" to "الخطوة التالية","reply" to "رد الجهة","proposalUpdate" to "تحديث المقترح").forEach{(key,label)->data.text(key).takeIf{it.isNotBlank()}?.let{Text("$label: $it")}}
             objects(data.optJSONArray("timeline")).forEach{Text(it.text("label")+" · "+it.text("at").take(10))}
             objects(data.optJSONArray("files")).forEach{attachment->
                 GlassButton("تنزيل "+attachment.text("name")){if(!busy){file=attachment;saveFile.launch(attachment.text("name"))}}
             }
-            if(data.text("supplementRequest").isNotEmpty()){
+            if(data.text("status") !in setOf("closed","answered")&&objects(data.optJSONArray("files")).count{it.text("source")=="citizen"}<3){
+                GlassButton("إضافة مرفق للطلب"){if(!busy)addFile.launch(arrayOf("application/pdf","image/jpeg","image/png"))}
+            }
+            if(data.text("status")=="awaiting_citizen"&&data.text("supplementRequest").isNotEmpty()){
                 Text(data.text("supplementRequest"));Field("بيانات الاستكمال",note,5000,true){note=it}
                 GlassButton("إرسال الاستكمال"){if(note.isNotBlank())action("supplement",JSONObject().put("text",note))}
             }
-            if(data.optBoolean("canConfirm"))GlassButton("تأكيد حل الطلب"){action("feedback",JSONObject().put("action","confirm"))}
+            if(data.optBoolean("canConfirm")){
+                Choice("التقييم الاختياري",rating,mapOf("" to "دون تقييم")+(1..5).associate{it.toString() to "$it من 5"}){rating=it}
+                GlassButton("تأكيد حل الطلب"){action("feedback",JSONObject().put("action","confirm").apply{rating.toIntOrNull()?.let{put("rating",it)}})}
+            }
             if(data.optBoolean("canReopen")){
                 Field("سبب استمرار المشكلة",note,2000,true){note=it}
                 GlassButton("إعادة فتح الطلب"){if(note.isNotBlank())action("feedback",JSONObject().put("action","reopen").put("text",note))}

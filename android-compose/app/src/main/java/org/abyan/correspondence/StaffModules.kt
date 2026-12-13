@@ -15,8 +15,10 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     if(user.optString("role")!="reader"){
         if(user.optString("officeId")!="governor_finance")put("new","تحرير مراسلة جديدة")
         put("work","مطلوب مني")
-        put("citizen","طلبات المواطنين")
     }
+    if(user.optString("role")!="reader" || user.optBoolean("canManageAccounts")) put("citizen","طلبات المواطنين")
+    if (user.optBoolean("canDelegatePublishing") || user.optBoolean("canPublishBulletins")) put("bulletins","الأخبار والإعلانات")
+    if(user.optBoolean("canManageAccounts") || user.optString("role") in setOf("manager","clerk")) put("citizenGovernance","سياسة طلبات المواطنين والرقابة")
     put("notifications","التنبيهات")
     if(user.optString("role")=="manager") put("delegation","تفويض الاعتماد")
     if(user.optString("role")=="manager" && user.optString("officeId")=="governor_office") put("retention","مدد الاحتفاظ")
@@ -24,7 +26,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     put("analytics","المؤشرات والتقارير")
     if(user.optString("role")=="manager"||user.optBoolean("canManageAccounts")) put("audit","سجل التدقيق")
     if(user.optBoolean("canManageAccounts")){
-        put("homepage","تحرير الصفحة الرئيسية");put("directory","دليل الخدمات والجهات");put("bulletins","الأخبار والإعلانات")
+        put("homepage","تحرير الصفحة الرئيسية");put("directory","دليل الخدمات والجهات")
         put("accounts","إدارة الحسابات")
         put("offices","إدارة المكاتب والفروع")
         put("settings","الإعدادات التقنية")
@@ -51,6 +53,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         "cases"->"/api/case-archive?search="+part(appliedQuery)
         "analytics"->"/api/analytics"
         "audit"->"/api/audit-events"
+        "offices"->"/api/admin/office-directory"
         "accounts"->"/api/admin/accounts"
         "homepage"->"/api/admin/content/homepage"
         "directory"->"/api/admin/content"
@@ -75,7 +78,10 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         if(busy)return
         busy=true;error=""
         scope.launch{try{
-            val result=staffRequest(url,token,method,body)
+            val result = if (url.startsWith("/api/admin/accounts/") && url.endsWith("/publishing")) {
+                setBulletinPublishing(token, body.getString("uid"), body.getBoolean("enabled"))
+                JSONObject()
+            } else staffRequest(url,token,method,body)
             if(section=="new")open(result.getJSONObject("letter").getString("id")) else {notice="تم الحفظ";version++}
         }catch(e:Exception){failed(e)}finally{busy=false}}
     }
@@ -143,7 +149,9 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     var selected by remember{mutableStateOf("")}
     val officeOptions=offices.map{it.optString("id") to it.optString("nameAr")}
     if(section=="offices"||section=="accounts"){
-        val options=if(section=="offices")officeOptions else accounts.map{it.optString("uid") to it.optString("displayName")}
+        val options = if (section == "offices") offices.map {
+            it.getString("id") to (it.optString("nameAr") + if (it.optBoolean("isActive",true)) "" else " · معطلة")
+        } else accounts.map { it.getString("uid") to (it.optString("displayName") + " · " + it.optString("email")) }
         StaffChoice("اختر السجل",selected,listOf("" to "إضافة سجل جديد")+options){selected=it}
     }
     if(section=="accounts" && selected==user.optString("uid")){ Text("حساب مسؤول البوابة محمي."); return }; key(selected){
@@ -166,12 +174,13 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         fun value(key:String,default:String="")=values[key]?:source?.optString(key,default)?:default
         val body=JSONObject()
         var validDraft = false
-        var archiveQuery by remember(section){mutableStateOf("")}
-    var appliedQuery by remember(section){mutableStateOf("")}
-    val path=when(section){
+        var validAdmin = true
+        val path=when(section){
             "new"->{
                 field("title","الموضوع");field("body","نص المراسلة")
-                val destinations = officeOptions.filter { it.first !in setOf(user.optString("officeId"), "governor_finance") }
+                val excluded = setOf(user.optString("officeId"), "governor_finance", "sensitive_complaints")
+                val destinations = offices.filter { it.optBoolean("isActive", true) && it.optString("id") !in excluded }
+                    .map { it.getString("id") to it.optString("nameAr") }
                 val paper = value("paper") == "true"
                 val template = value("caseTemplate")
                 if (user.optString("officeId") != "governor_office") {
@@ -222,7 +231,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                     if (!validPaper) Text("أدخل الجهة المرسلة (حتى 180 حرفًا) والرقم الورقي (حتى 80 حرفًا) وتاريخ استلام صحيحًا.")
                 }
                 validDraft = value("title").trim().length in 1..180 && value("body").trim().length in 1..12000 &&
-                    destination.isNotBlank() && (!paper || validPaper) && (date.isBlank() || body.has("dueDate"))
+                    destinations.any { it.first == destination } && (!paper || validPaper) && (date.isBlank() || body.has("dueDate"))
                 "/api/letters"
             }
             "settings"->{
@@ -231,13 +240,22 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                 "/api/admin/settings"
             }
             "offices"->{
-                field("nameAr","اسم المكتب أو الفرع");field("code","الرمز")
+                val active = value("isActive", "true").toBoolean()
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(active, { values["isActive"] = it.toString() }, enabled = !busy)
+                    Text("جهة نشطة")
+                }
+                field("nameAr","اسم المكتب أو الفرع")
+                field("code","الرمز (حروف لاتينية وأرقام وشرطة)")
+                body.put("isActive", active)
+                validAdmin = value("nameAr").trim().length in 1..150 && value("code").matches(Regex("[A-Za-z0-9-]{2,24}"))
                 choice("kind","النوع",listOf("office" to "مكتب","branch" to "فرع"),"office")
                 body.put("nameAr",value("nameAr")).put("code",value("code")).put("kind",value("kind","office"))
                 if(selected.isNotEmpty())body.put("id",selected)
                 if(value("kind")=="branch"){
                     choice("parentOfficeId","المكتب الرئيسي",officeOptions.filter{(id,_)->offices.any{it.optString("id")==id && it.optString("category")!="directorate" && it.optString("kind")!="branch"}})
                     choice("districtId","المديرية",officeOptions.filter{(id,_)->offices.any{it.optString("id")==id && it.optString("category")=="directorate"}})
+                    validAdmin = validAdmin && value("parentOfficeId").isNotBlank() && value("districtId").isNotBlank()
                     body.put("parentOfficeId",value("parentOfficeId")).put("districtId",value("districtId"))
                 }
                 "/api/admin/offices"
@@ -247,6 +265,10 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                     field("displayName","الاسم");field("email","البريد الإلكتروني");field("password","كلمة المرور الأولية",true)
                     for(k in listOf("displayName","email","password"))body.put(k,value(k))
                 }else body.put("uid",selected)
+                validAdmin = value("officeId").isNotBlank() && (selected.isNotEmpty() ||
+                    (value("displayName").trim().length in 1..120 && android.util.Patterns.EMAIL_ADDRESS.matcher(value("email")).matches() &&
+                        value("password").length in 12..128))
+                if (selected.isEmpty()) Text("كلمة المرور الأولية من 12 إلى 128 حرفًا.")
                 choice("officeId","المكتب",officeOptions)
                 choice("role","الدور",listOf("clerk" to "موظف مراسلات","manager" to "مدير","reader" to "مطّلع"),"clerk")
                 choice("isActive","الحالة",listOf("true" to "نشط","false" to "معطّل"),"false")
@@ -255,7 +277,10 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
             }
         }
         if(section!="new"){field("reason","سبب التغيير");body.put("reason",value("reason"))}
-        Button(enabled=!busy && (if(section=="new") validDraft else value("reason").isNotBlank()),onClick={save(path,if(section=="new")"POST" else "PUT",body)}){Text(if(section=="new")"حفظ مسودة" else "حفظ")}
+        Button(enabled=!busy && (if(section=="new") validDraft else validAdmin && value("reason").trim().length in 1..1000),onClick={save(path,if(section=="new")"POST" else "PUT",body)}){Text(if(section=="new")"حفظ مسودة" else "حفظ")}
+        if (section == "accounts" && source != null) {
+            AccountActions(user, source, busy, save)
+        }
     }
 }
 

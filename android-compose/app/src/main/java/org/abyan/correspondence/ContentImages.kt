@@ -77,9 +77,16 @@ import java.util.UUID
         }
         bitmap?.let{Image(it.asImageBitmap(),item.optString("alt"),Modifier.fillMaxWidth().height(135.dp))}
         fun edit(key:String,value:String){change(images.mapIndexed{i,x->if(i==index)JSONObject(x.toString()).put(key,value) else x})}
-        OutlinedTextField(item.optString("alt"),{edit("alt",it.take(300))},enabled=!busy,label={Text("وصف الصورة")})
+        OutlinedTextField(item.optString("alt"),{edit("alt",it.take(if(bulletin==null) 300 else 180))},enabled=!busy,label={Text("وصف الصورة")})
         if(limit==1)StaffChoice("موضع قص الصورة",item.optString("position","center"),listOf("center" to "وسط","right" to "يمين","left" to "يسار")){edit("position",it)}
         TextButton(enabled=!busy,onClick={change(images.filterIndexed{i,_->i!=index})}){Text("إزالة الصورة")}
+        fun move(to: Int) {
+            change(images.toMutableList().apply { add(to, removeAt(index)) })
+        }
+        if (limit > 1 && images.size > 1) Row {
+            TextButton(enabled = !busy && index > 0, onClick = { move(index-1) }) { Text("نقل لأعلى") }
+            TextButton(enabled = !busy && index < images.lastIndex, onClick = { move(index+1) }) { Text("نقل لأسفل") }
+        }
         if(index>0)TextButton(enabled=!busy,onClick={change(listOf(item)+images.filterIndexed{i,_->i!=index})}){Text("تعيين كغلاف")}
     }
     if(error.isNotBlank())Text(error)

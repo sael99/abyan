@@ -87,28 +87,70 @@ class StaffActivity : ComponentActivity() {
         var role by remember { mutableStateOf("clerk") }
         var byOffice by remember { mutableStateOf(true) }
         var offices by remember { mutableStateOf(emptyList<JSONObject>()) }
+        var loadingOffices by remember { mutableStateOf(false) }
+        var officeError by remember { mutableStateOf("") }
+        var loginNotice by remember { mutableStateOf("") }
+        var support by remember { mutableStateOf("") }
         var refresh by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         LaunchedEffect(online,refresh) {
-            if (online) try { offices=staffRequest("/api/offices").optJSONArray("offices").records();error="" }
-            catch(e: CancellationException){throw e} catch(e:Exception){error=staffMessage(e)}
+            if (!online) return@LaunchedEffect
+            loadingOffices = true
+            officeError = ""
+            try {
+                offices = staffRequest("/api/offices").getJSONArray("offices").records()
+                    .filter { it.optBoolean("isActive", true) && it.optString("id").isNotBlank() }
+                if (offices.none { it.optString("id") == office }) office = ""
+                if (offices.isEmpty()) officeError = "لا توجد مكاتب متاحة. يمكنك الدخول بالبريد الإلكتروني."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                officeError = "تعذّر تحميل المكاتب. يمكنك الدخول بالبريد الإلكتروني."
+            } finally {
+                loadingOffices = false
+            }
+        }
+        LaunchedEffect(online) {
+            if (!online) return@LaunchedEffect
+            try {
+                val settings = staffRequest("/api/public-settings")
+                loginNotice = settings.optString("loginNotice")
+                support = settings.optString("supportContact")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: java.io.IOException) {
+                // Public notices are optional and must not prevent authentication.
+            } catch (_: org.json.JSONException) {
+                loginNotice = ""
+                support = ""
+            }
         }
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text("دخول الموظفين", style = MaterialTheme.typography.headlineMedium)
             Text("الجمهورية اليمنية - السلطة المحلية بمحافظة أبين",style=MaterialTheme.typography.titleMedium)
             Text("البوابة الرسمية لتداول المخاطبات والمذكرات الإدارية بين مكاتب المحافظة",style=MaterialTheme.typography.bodySmall)
             if(!online) Text("تسجيل الدخول متاح عند الاتصال بالإنترنت.")
-            TextButton(onClick={byOffice=!byOffice}){Text(if(byOffice)"الدخول بالبريد الإلكتروني" else "الدخول بالمكتب والصفة")}
+            if (loginNotice.isNotBlank()) Text(loginNotice)
+            TextButton(enabled=!busy,onClick={byOffice=!byOffice; error=""}){Text(if(byOffice)"الدخول بالبريد الإلكتروني" else "الدخول بالمكتب والصفة")}
             if(byOffice){
-                StaffChoice("المكتب",office,offices.map{it.optString("id") to it.optString("nameAr")}){office=it}
-                StaffChoice("الصفة",role,listOf("clerk" to "سكرتارية المكتب","manager" to "مدير المكتب")){role=it}
-                if(online && offices.isEmpty()) TextButton(onClick={refresh++}){Text("تحديث المكاتب")}
+                if (loadingOffices) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (online && officeError.isNotBlank()) {
+                    Text(officeError)
+                    TextButton(onClick={refresh++}){Text("تحديث المكاتب")}
+                }
+                if (offices.isNotEmpty()) {
+                    StaffChoice("المكتب",office,offices.map{it.optString("id") to it.optString("nameAr")}){office=it;error=""}
+                    StaffChoice("الصفة",role,listOf("clerk" to "سكرتارية المكتب","manager" to "مدير المكتب")){role=it;error=""}
+                }
             } else OutlinedTextField(email,{email=it},label={Text("البريد الإلكتروني")},singleLine=true)
             OutlinedTextField(password,{password=it},label={Text("كلمة المرور الرسمية")},singleLine=true,visualTransformation=PasswordVisualTransformation())
             if(error.isNotBlank()) Text(error)
-            Button(enabled=online&&!busy&&password.isNotBlank()&&(if(byOffice)office else email).isNotBlank(),onClick={
+            val validIdentity = if (byOffice) !loadingOffices && officeError.isEmpty() && office.isNotBlank()
+                else email.trim().length in 1..254
+            Button(enabled=online&&!busy&&password.isNotBlank()&&password.length<=128&&validIdentity,onClick={
+                error = ""
                 busy=true
                 scope.launch {
                     try {
@@ -119,6 +161,7 @@ class StaffActivity : ComponentActivity() {
                 }
             }) {Text(if(busy)"جارٍ الدخول…" else "تسجيل الدخول إلى المنظومة")}
             Text("استخدم بيانات الدخول التي سلّمها لك مسؤول المنصة.",style=MaterialTheme.typography.bodySmall)
+            if (support.isNotBlank()) Text("الدعم: $support")
             listOf("/services/complaints/apply" to "تقديم طلب مواطن", "/services/track" to "متابعة الطلب").forEach { (path, label) ->
                 TextButton(onClick={ startActivity(android.content.Intent(this@StaffActivity, CitizenActivity::class.java).setData(android.net.Uri.parse(ORIGIN + path))) }) { Text(label) }
             }
@@ -143,7 +186,7 @@ class StaffActivity : ComponentActivity() {
         var page by remember { mutableIntStateOf(1) }
         var refresh by remember { mutableIntStateOf(0) }
         var input by remember(section,letter) { mutableStateOf("") }
-        var oldPassword by remember { mutableStateOf("") }
+        var oldPassword by remember(section,letter) { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var action by remember(letter){mutableStateOf("")}
         val scope=rememberCoroutineScope()
@@ -159,7 +202,14 @@ class StaffActivity : ComponentActivity() {
                 }
                 profile=me
                 if(me.optBoolean("mustChangePassword")){section="password";letter=null;return@LaunchedEffect}
-                if(officeNames.isEmpty())officeNames=staffRequest("/api/offices",token).optJSONArray("offices").records().map{it.getString("id") to it.optString("nameAr")}
+                if (section !in boxes && section != "password" && section != "home" && section !in StaffSections(me)) {
+                    section = "home"
+                    letter = null
+                    pendingLetter = null
+                    return@LaunchedEffect
+                }
+                if(section=="offices") officeNames=emptyList()
+                if(officeNames.isEmpty() && section in boxes) officeNames=staffRequest("/api/offices",token).optJSONArray("offices").records().map{it.getString("id") to it.optString("nameAr")}
                 val id=letter
                 data=when{
                     id!=null -> staffRequest("/api/letters/"+part(id),token)
@@ -194,7 +244,9 @@ class StaffActivity : ComponentActivity() {
         if(section=="password"){
             OutlinedTextField(oldPassword,{oldPassword=it},label={Text("كلمة المرور الحالية")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(input,{input=it},label={Text("كلمة المرور الجديدة")},visualTransformation=PasswordVisualTransformation())
-            Button(enabled=!busy&&input.length in 12..128,onClick={mutate("/api/auth/password","PUT",JSONObject().put("password",input).put("currentPassword",oldPassword)){signOut()}}){Text("حفظ وتسجيل الدخول مجددًا")}
+            Text("اختر كلمة مرور جديدة من 12 إلى 128 حرفًا تختلف عن الحالية.")
+            val valid = oldPassword.length in 1..128 && input.isNotBlank() && input.length in 12..128 && oldPassword != input
+            Button(enabled=!busy&&valid,onClick={mutate("/api/auth/password","PUT",JSONObject().put("password",input).put("currentPassword",oldPassword)){signOut()}}){Text("حفظ وتسجيل الدخول مجددًا")}
             return
         }
         if(data==null){if(error.isBlank())CircularProgressIndicator();return}
@@ -233,6 +285,8 @@ class StaffActivity : ComponentActivity() {
                 StaffLetterTools(token,me,item,data?.optJSONObject("caseView"),data?.optJSONArray("attachments").records(),{refresh++},{letter=it},{signOut()})
                 data?.optJSONArray("attachments").records().forEach{att->StaffAttachment(token,item.getString("id"),att)}
             }
+        }else if(section=="citizenGovernance" && section in StaffSections(profile!!)){
+            CitizenGovernance(token,profile!!)
         }else if(section in StaffSections(profile!!)){ StaffModule(section,token,profile!!,{letter=it},{signOut()}) }else if(section in boxes){
             Text(boxes.getValue(section),style=MaterialTheme.typography.headlineMedium)
             OutlinedTextField(query,{query=it},label={Text("بحث في المراسلات")},singleLine=true,trailingIcon={TextButton(onClick={page=1;search=query.trim()}){Text("بحث")}})

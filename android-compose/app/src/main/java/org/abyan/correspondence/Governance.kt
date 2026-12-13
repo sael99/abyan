@@ -17,15 +17,28 @@ import org.json.JSONObject
     mapOf("hold" to "حجز قائم","recommendation" to "التوصية","decision" to "القرار").forEach{(key,label)->
         retention?.optJSONObject(key)?.let{Text(label+" · "+it.optString("reason"))}
     }
+    val held = retention?.optJSONObject("hold") != null
+    val proposal = retention?.optJSONObject("recommendation")
+    val blocked = held && proposal?.optString("action") == "dispose"
+    if (proposal != null) {
+        Text(if (proposal.optString("action") == "extend") "تمديد لمدة " + proposal.optInt("days") + " يوم"
+            else "توصية بالإتلاف")
+        if (blocked) Text("الإتلاف مجمّد بسبب الحجز")
+    }
     val options=buildList{
         if(view.optBoolean("canCorrect")) add("correct" to "تسجيل إصدار تصحيحي")
         if(user.optString("officeId")=="governor_office") when(user.optString("role")){
             "clerk"->add("recommend" to "توصية الاحتفاظ")
-            "manager"->addAll(listOf("hold" to "حجز الملف","release" to "رفع الحجز","decide" to "البت في التوصية"))
+            "manager" -> {
+                add(if (held) "release" to "رفع الحجز" else "hold" to "حجز الملف")
+                if (proposal != null && !blocked && proposal.optString("uid") != user.optString("uid")) {
+                    add("decide" to "البت في التوصية")
+                }
+            }
         }
     }
     if(options.isEmpty())return
-    var action by remember {mutableStateOf("")}
+    var action by remember(view) {mutableStateOf("")}
     StaffChoice("الإجراء",action,options){action=it}
     if(action.isEmpty())return
     key(action){

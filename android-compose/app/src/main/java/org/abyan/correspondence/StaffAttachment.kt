@@ -18,22 +18,63 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 @Composable internal fun StaffAttachment(token:String,letter:String,item:JSONObject){
     var open by remember(item){mutableStateOf(false)}
     val name=item.optString("fileName")
     OutlinedButton(onClick={open=true}){Text(name)}
     if(!open)return
-    val cache=LocalContext.current.cacheDir
+    val context = LocalContext.current
+    val cache = context.cacheDir
+    val scope = rememberCoroutineScope()
+    val path = "/api/letters/" + part(letter) + "/attachments/" + part(item.getString("id")) + "/download"
+    var saving by remember(item) { mutableStateOf(false) }
+    var result by remember(item) { mutableStateOf("") }
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+            item.optString("fileType").ifBlank { "application/octet-stream" }
+        )
+    ) { uri ->
+        if (uri != null) {
+            saving = true
+            result = ""
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val http = connection(path)
+                        try {
+                            http.useCaches = false
+                            http.setRequestProperty("Authorization", "Bearer $token")
+                            check(http.responseCode == 200)
+                            http.inputStream.use { input ->
+                                requireNotNull(context.contentResolver.openOutputStream(uri)).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                        } finally { http.disconnect() }
+                    }
+                    result = "تم حفظ المرفق"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    result = "تعذّر حفظ المرفق. أعد المحاولة."
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var page by remember { mutableIntStateOf(0) }
     var count by remember { mutableIntStateOf(1) }
     var error by remember { mutableStateOf("") }
     LaunchedEffect(page){
         bitmap=null
+        error=""
         try{
             val preview=withContext(Dispatchers.IO){
-                val http=connection("/api/letters/"+part(letter)+"/attachments/"+part(item.getString("id"))+"/download")
+                val http=connection(path)
                 http.setRequestProperty("Authorization","Bearer $token")
                 http.useCaches=false
                 val file=File.createTempFile("staff-preview-",null,cache)
@@ -63,10 +104,15 @@ import kotlinx.coroutines.withContext
             bitmap=preview.first;count=preview.second
         }catch(e:CancellationException){throw e}catch(e:Exception){error="تعذرت معاينة هذا الملف."}
     }
-    AlertDialog(onDismissRequest={open=false},title={Text(name)},text={Column{
+    AlertDialog(onDismissRequest={if(!saving)open=false},title={Text(name)},text={Column{
         bitmap?.let{Image(it.asImageBitmap(),name,Modifier.fillMaxWidth().heightIn(max=450.dp))}
         if(bitmap==null && error.isBlank())CircularProgressIndicator()
         if(error.isNotBlank())Text(error)
+        if(result.isNotBlank()) Text(result)
         if(count>1)Row{TextButton(enabled=page>0,onClick={page--}){Text("السابق")};TextButton(enabled=page+1<count,onClick={page++}){Text("التالي")}}
-    }},confirmButton={TextButton(onClick={open=false}){Text("إغلاق")}})
+    }}, confirmButton = {
+        TextButton(enabled = !saving, onClick = { save.launch(name) }) {
+            Text(if (saving) "جارٍ الحفظ…" else "حفظ المرفق")
+        }
+    }, dismissButton = { TextButton(enabled = !saving, onClick = { open = false }) { Text("إغلاق") } })
 }

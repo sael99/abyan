@@ -105,11 +105,12 @@ class NewsActivity: ComponentActivity(){
         val applyPath="/services/complaints/apply"
         val links=listOf("الرئيسية" to "home","الأخبار" to "news","الإعلانات" to "announcement",
             "تقديم طلب أو شكوى" to applyPath,"متابعة طلب" to "/services/track",
-            "دليل الخدمات" to "/services","تواصل معنا" to "/contact",
+            "دليل الخدمات" to "/services","دليل الجهات" to "/offices","المديريات" to "/directorates",
+            "تواصل معنا" to "/contact","الخصوصية والمساعدة" to "/privacy",
             "تسجيل الدخول إلى المنصة" to "/correspondence/","إعدادات الإشعارات" to "settings")
         fun open(page:String){
             when(page){
-                "home","news","announcement"->{target=null;section=page}
+                "home","news","announcement","/services","/offices","/directorates","/contact","/privacy"->{target=null;section=page}
                 "settings"->settings()
                 else->service(page)
             }
@@ -139,7 +140,8 @@ class NewsActivity: ComponentActivity(){
                             GlassButton("دخول الموظفين"){open("/correspondence/")}
                         }
                         key(section,target){
-                            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                            if(section.startsWith("/") && target==null) PortalDirectory(section,::open)
+                            else LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                                 if(target!=null){
                                     item{GlassButton("العودة إلى الأخبار والإعلانات"){target=null}}
                                     if(article==null)item{GlassPanel{Text("المادة غير متاحة في النسخة المحفوظة.")}}

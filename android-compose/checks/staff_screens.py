@@ -15,7 +15,10 @@ if "--prepare" in sys.argv:
     marker = '    require(path.startsWith("/api/"))'
     assert marker in source
     fixture = {
-        "/api/offices": {"offices":[{"id":"office","nameAr":"مكتب تجريبي"}]},
+        "/api/offices": {"offices":[
+            {"id":"office","nameAr":"مكتب تجريبي"},
+            {"id":"destination","nameAr":"مكتب الاستلام التجريبي"}
+        ]},
         "/api/auth/login": {"token":"fixture"},
         "/api/auth/me": {"user":{"uid":"fixture","officeId":"office","role":"clerk","displayName":"حساب العرض التجريبي"}},
         "/api/letters/example/read": {}, "/api/letters/example/followup": {"people":[]},
@@ -57,6 +60,13 @@ def tap(node):
     x,y,r,b=map(int,re.findall(r'\d+',node.get("bounds")))
     adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
 
+def enter_text(value):
+    adb("shell", "input", "text", value)
+    time.sleep(1)
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1)
+
 def shot(name):
     time.sleep(1)
     Path("staff-screens").mkdir(exist_ok=True)
@@ -78,11 +88,7 @@ time.sleep(3)
 tap(find("المكتب"))
 tap(find("مكتب تجريبي"))
 tap(find(cls="android.widget.EditText"))
-adb("shell","input","text","example123")
-time.sleep(1)
-if "mInputShown=true" in adb("shell","dumpsys","input_method"):
-    adb("shell","input","keyevent","4")
-time.sleep(1)
+enter_text("example123")
 adb("shell","input","swipe","510","1190","510","600","450")
 tap(find("تسجيل الدخول إلى المنظومة"))
 find("حساب العرض التجريبي")
@@ -95,10 +101,36 @@ find("مراسلة تجريبية لعرض تفاصيل المستند على ا
 shot("04-letter")
 
 adb("shell","input","keyevent","4")
+find("تصفية الوارد")
 find("متابعة خطة الخدمات")
 tap(find("الرئيسية"))
+find("حساب العرض التجريبي")
 tap(find("تحرير مراسلة جديدة"))
-find("الصادر")
+
+# Verify the editor itself, not just the navigation bar shared by every section.
+find("مراسلة عامة")
+find("مكتب الاستلام التجريبي")
+tap(find(cls="android.widget.EditText"))
+enter_text("DemoSubject42")
+tap(find("مراسلة عامة"))
+tap(find("طلب إفادة مالية"))
+find("المكتب المستلم · مكتب المحافظ")
+find("DemoSubject42", cls="android.widget.EditText")
+shot("05-financial-opinion")
+
+tap(find("طلب إفادة مالية"))
+tap(find("مراسلة عامة"))
+find("مكتب الاستلام التجريبي")
+find("DemoSubject42", cls="android.widget.EditText")
+find("تسجيل وارد ورقي")
+find("تعميم عام")
 tap(find("الصادر"))
-find("بحث في المراسلات")
-print("PASS: staff login, inbox, detail, back, compose and outbox")
+find("جميع الحالات")
+find("لا توجد مراسلات مطابقة.")
+shot("06-outbox")
+tap(find("مراسلة جديدة"))
+find("مراسلة عامة")
+find("مكتب الاستلام التجريبي")
+adb("shell","input","keyevent","4")
+find("حساب العرض التجريبي")
+print("PASS: synthetic staff login, inbox, detail, back, draft template and subject state, outbox, reopen editor")

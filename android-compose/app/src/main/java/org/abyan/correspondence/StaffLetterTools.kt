@@ -6,12 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
-import android.content.Context
-import android.print.PrintAttributes
-import android.print.PrintManager
-import android.text.TextUtils
-
-
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +13,24 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+
+private const val maxLetterAttachments = 3
+
+private fun caseStepLabel(step: String) = when (step) {
+    "request" -> "الطلب الأصلي"
+    "consultation" -> "طلب إفادة"
+    "opinion" -> "إعداد الإفادة"
+    "final_reply" -> "إعداد الرد النهائي"
+    else -> "مراسلة"
+}
+
+private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: String) {
+    val code = http.responseCode
+    if (code in 200..299) return
+    val error = http.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+    val explanation = runCatching { JSONObject(error).optString("error") }.getOrNull()
+    throw StaffError(code, explanation?.takeIf { it.isNotBlank() } ?: fallback)
+}
 
 @Composable internal fun StaffLetterTools(token:String, user:JSONObject,letter:JSONObject,case:JSONObject?,attachments:List<JSONObject>,reload:()->Unit,open:(String)->Unit,expired:()->Unit){
     val id=letter.getString("id")
@@ -31,11 +43,13 @@ import org.json.JSONObject
     var note by remember(id){mutableStateOf("")}
     var command by remember(id){mutableStateOf("")}
     var reviewer by remember(id){mutableStateOf("")}
+    var draftStep by remember(id) { mutableStateOf("") }
+    var removing by remember(id) { mutableStateOf<JSONObject?>(null) }
     var busy by remember(id){mutableStateOf(false)}
     var message by remember(id){mutableStateOf("")}
     val scope=rememberCoroutineScope()
     val ctx=LocalContext.current
-    fun failed(e:Exception){if(e is CancellationException)throw e;if(e is StaffError&&e.status==401)expired() else message=staffMessage(e)}
+    fun failed(e:Exception){if(e is CancellationException)throw e;if(e is StaffError&&e.status==401)expired() else message=if(e is IllegalArgumentException) e.message.orEmpty() else staffMessage(e)}
     var candidates by remember(id){mutableStateOf(emptyList<JSONObject>())}
     var selected by remember(id){mutableStateOf(emptyList<String>())}
     var supplement by remember(id){mutableStateOf<JSONObject?>(null)}
@@ -53,7 +67,20 @@ import org.json.JSONObject
     val office=user.optString("officeId")
     val src=letter.optString("sourceOfficeId")
     val status=letter.optString("status")
-    val names=offices.associate{it.optString("id") to it.optString("nameAr")}
+    val activeOffices = offices.filter { it.optBoolean("isActive", true) && it.optString("id") != "sensitive_complaints" }
+        .associate { it.getString("id") to it.optString("nameAr") }
+    val names = mapOf("governor_finance" to "المالية الداخلية لمكتب المحافظ",
+        "planning" to "مكتب التخطيط", "governor_office" to "مكتب المحافظ") + activeOffices
+    val destination = letter.optString("originalDestinationOfficeId")
+    val isCase = case != null || letter.optString("caseStep").isNotBlank() ||
+        ((src == "health" || letter.has("caseTemplate")) && destination == "governor_office" && !letter.optBoolean("isCircular"))
+    Text("إجراءات المراسلة", style = MaterialTheme.typography.titleLarge)
+    if (status == "draft" && letter.optString("returnNote").isNotBlank()) {
+        Text("ملاحظة الإعادة · " + letter.optString("returnNote"))
+    }
+    if (!letter.optBoolean("isCircular") && destination.isNotBlank()) {
+        Text("المكتب المستلم · " + (names[destination] ?: destination))
+    }
     Text("المكتب المصدر · "+(names[src]?:src))
     val received=letter.optJSONArray("receivedOffices")
     val arrived=received!=null && (0 until received.length()).any{received.optString(it)==office}
@@ -70,28 +97,52 @@ import org.json.JSONObject
                     try{
                         http.setRequestProperty("Authorization","Bearer $token")
                         CitizenApi.sendFile(http,ctx.contentResolver,file,JSONObject())
-                        if(http.responseCode !in 200..299)throw StaffError(http.responseCode,"تعذر رفع المرفق")
+                        requireUploadSuccess(http, "تعذر رفع المرفق")
                     }finally{http.disconnect()}
                 }
                 reload()
             }catch(e:Exception){failed(e)}finally{busy=false}}
         }
     }
-    if(status=="draft" && author){
-        TextButton(onClick={command="edit";title=letter.optString("title");note=letter.optString("body")}){Text("تعديل المسودة")}
-        if(letter.optString("caseStep")!="final_reply")TextButton(enabled=!busy,onClick={pickFile.launch(arrayOf("application/pdf","image/png","image/jpeg"))}){Text("إضافة مرفق")}
+    if (status == "draft" && author && user.optString("role") != "reader") {
+        TextButton(enabled = !busy, onClick = {
+            command = "edit"
+            title = letter.optString("title")
+            note = letter.optString("body")
+            dest = destination
+        }) { Text("تعديل المسودة") }
+        if (letter.optString("caseStep") != "final_reply") {
+            Text("المرفقات · ${attachments.size} من $maxLetterAttachments · PDF أو PNG أو JPEG حتى 5 ميغابايت")
+            TextButton(enabled = !busy && attachments.size < maxLetterAttachments, onClick = {
+                pickFile.launch(arrayOf("application/pdf", "image/png", "image/jpeg"))
+            }) { Text("إضافة مرفق") }
+            attachments.forEach { attachment ->
+                TextButton(enabled = !busy, onClick = {
+                    removing = attachment
+                    command = "delete-attachment"
+                }) { Text("حذف المرفق · " + attachment.optString("fileName")) }
+            }
+        }
     }
+    follow?.optJSONObject("assignment")?.let { Text("مكلّف بالمتابعة · " + it.optString("displayName")) }
     val people=follow?.optJSONArray("people").records()
-    if(people.isNotEmpty()){
+    if(people.isNotEmpty() && !user.optBoolean("canDelegatePublishing") && (src == office || arrived)){
         StaffChoice("مسؤول المتابعة",who,listOf("" to "بدون تكليف")+people.map{it.getString("uid") to it.optString("displayName")}){who=it}
         OutlinedButton(enabled=!busy,onClick={command="assignment"}){Text("حفظ التكليف")}
     }
     if(status=="sent" && (arrived||src==office) && user.optString("role")!="reader"){
         OutlinedButton(enabled=!busy,onClick={command=if(stored)"unarchive" else "archive"}){Text(if(stored)"استعادة من الأرشيف" else "أرشفة المراسلة")}
-        if(case==null && src!=office && user.optString("role")=="manager"){
-            val targets=names.filterKeys{k-> k!=src && k!="governor_finance" && (received==null || (0 until received.length()).none{received.optString(it)==k})}
-            StaffChoice("إحالة إلى مكتب",dest,targets.toList()){dest=it}
-            OutlinedButton(enabled=!busy&&dest.isNotBlank(),onClick={command="forward"}){Text("إحالة")}
+        if (!isCase && arrived && src != office && user.optString("role") == "manager") {
+            val targets = activeOffices.filterKeys { key ->
+                key != src && key != office && key != "governor_finance" &&
+                    (0 until received.length()).none { received.optString(it) == key }
+            }
+            if (targets.isNotEmpty()) {
+                StaffChoice("اختر مكتب الإحالة", dest, targets.toList()) { dest = it }
+                OutlinedButton(enabled = !busy && dest in targets, onClick = { command = "forward" }) {
+                    Text("إحالة")
+                }
+            } else if (offices.isNotEmpty()) Text("لا توجد مكاتب إضافية متاحة للإحالة.")
         }
     }
     if(status=="pending" && src==office && user.optBoolean("canApprove"))OutlinedButton(onClick={command="return";note=""}){Text("إرجاع المسودة بملاحظة")}
@@ -108,11 +159,32 @@ import org.json.JSONObject
             };message="تم تنزيل المرفق"}catch(e:Exception){failed(e)}
         }
     }
+    if (case != null) {
+        Text("المعاملة · " + case.optString("referenceNumber"), style = MaterialTheme.typography.titleMedium)
+        Text(when (case.optString("status")) {
+            "awaiting_governor" -> "بانتظار إجراء مكتب المحافظ"
+            "awaiting_finance" -> "بانتظار الإفادات"
+            "awaiting_final_reply" -> "بانتظار الرد النهائي من مكتب المحافظ"
+            "closed" -> "مغلقة"
+            else -> case.optString("status")
+        })
+        case.optString("deadline").takeIf { it.isNotBlank() }?.let { Text("المهلة · " + it.take(10)) }
+    }
     case?.optJSONArray("letters").records().forEach{doc->
-        TextButton(enabled=doc.optString("id")!=id,onClick={open(doc.getString("id"))}){Text(doc.optString("referenceNumber"))}
+        val step = doc.optString("step")
+        val label = when (step) {
+            "opinion" -> "الإفادة"
+            "final_reply" -> "الرد النهائي"
+            else -> caseStepLabel(step)
+        }
+        val officeName = names[doc.optString("reviewerOffice")]
+        val caption = listOfNotNull(label, officeName, doc.optString("referenceNumber")).joinToString(" · ")
+        if (doc.optString("id") == id) Text(caption)
+        else TextButton(enabled = !busy, onClick = { open(doc.getString("id")) }) { Text(caption) }
     }
     (case?.optJSONArray("clarificationHistory").records()+listOfNotNull(case?.optJSONObject("clarification"))).forEach{entry->
-        Text(entry.optString("request"));Text(entry.optString("response"))
+        Text("طلب الاستكمال · " + entry.optString("request"))
+        if (entry.optString("response").isNotBlank()) Text("الرد · " + entry.optString("response"))
         entry.optJSONObject("attachment")?.let{file->TextButton(onClick={downloadFile=file;saveFile.launch(file.getString("fileName"))}){Text(file.getString("fileName"))}}
     }
     if(case?.optString("status")=="closed") Governance(case,user,busy){payload ->
@@ -124,8 +196,8 @@ import org.json.JSONObject
     }
     case?.optJSONArray("draftOptions").records().forEach{option->
         val step=option.optString("step")
-        OutlinedButton(onClick={candidates=option.optJSONArray("attachments").records();selected=emptyList();command="case-draft";title="";note="";reviewer=option.optString("reviewerOffice")}){
-            Text(when(step){"consultation"->"طلب إفادة · "+option.optString("reviewerOffice");"opinion"->"إعداد الإفادة";else->"إعداد الرد النهائي"})
+        OutlinedButton(enabled = !busy, onClick={draftStep=step;candidates=option.optJSONArray("attachments").records();selected=emptyList();command="case-draft";title="";note="";reviewer=option.optString("reviewerOffice")}){
+            Text(caseStepLabel(step) + if (step == "consultation") " · " + (names[option.optString("reviewerOffice")] ?: option.optString("reviewerOffice")) else "")
         }
     }
     listOf(Triple("canRequestClarification","request","طلب استكمال بيانات"),Triple("canRespondToClarification","respond","استكمال البيانات"),Triple("canAcknowledge","acknowledge","تأكيد استلام الرد")).forEach{(field,key,label)->if(case?.optBoolean(field)==true)TextButton(onClick={command=key;supplement=null;note=""}){Text(label)}}
@@ -133,20 +205,43 @@ import org.json.JSONObject
         Surface(shape=MaterialTheme.shapes.large) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text(when(command){"forward" -> "تأكيد الإحالة إلى "+names[dest].orEmpty(); "case-draft" -> "تحرير مسودة المعاملة"; "edit" -> "تعديل المسودة"; else -> "تأكيد الإجراء"},style=MaterialTheme.typography.titleLarge)
+        if (command == "delete-attachment") Text("حذف المرفق «" + removing?.optString("fileName") + "» من المسودة؟")
+        if (command == "case-draft") Text(caseStepLabel(draftStep) + (names[reviewer]?.let { " · $it" } ?: ""))
+        if (command == "case-attachments" || command == "case-draft" && draftStep == "final_reply") {
+            Text(if (candidates.isEmpty()) "لا تتضمن الإفادات مرفقات متاحة للمشاركة."
+                else "اختر مرفقات الإفادات لمشاركتها مع صاحب الطلب · ${selected.size} من $maxLetterAttachments")
+        }
         if(command=="case-draft" || command=="case-attachments") candidates.forEach{file ->
             val fid=file.getString("id")
-            androidx.compose.foundation.layout.Row{Checkbox(fid in selected,{on->selected=if(on)selected+fid else selected-fid});Text(file.optString("fileName"))}
+            androidx.compose.foundation.layout.Row{Checkbox(fid in selected,{on->selected=if(on)selected+fid else selected-fid}, enabled = !busy && (fid in selected || selected.size < maxLetterAttachments));Text(file.optString("fileName"))}
         }
-        if(command=="respond") TextButton(onClick={chooseSupplement.launch(arrayOf("application/pdf","image/jpeg","image/png"))}){Text(supplement?.optString("name") ?: "إرفاق ملف الاستكمال")}
+        if (command == "respond" && supplement != null) TextButton(enabled = !busy, onClick = { supplement = null }) { Text("إزالة مرفق الاستكمال") }
+        if(command=="respond") TextButton(enabled = !busy, onClick={chooseSupplement.launch(arrayOf("application/pdf","image/jpeg","image/png"))}){Text(supplement?.optString("name") ?: "إرفاق ملف الاستكمال")}
         if(message.isNotBlank()) Text(message)
         if(command in setOf("case-draft","edit"))OutlinedTextField(title,{title=it},label={Text("الموضوع")})
         if(command in setOf("case-draft","edit","return","request","respond"))OutlinedTextField(note,{note=it},label={Text("النص")})
-        Button(enabled=!busy&&(command!="case-draft"||title.isNotBlank()&&note.isNotBlank())&&(command!="return"||note.isNotBlank()),onClick={
+        val editTargets = activeOffices.filterKeys { it != office && it != "governor_finance" }
+        val canChangeDestination = command == "edit" && !isCase && !letter.optBoolean("isCircular")
+        if (canChangeDestination) StaffChoice("المكتب المستلم", dest, editTargets.toList()) { dest = it }
+        val valid = when (command) {
+            "request", "respond" -> note.trim().length in 1..3000
+            "case-draft", "edit" -> title.trim().length in 1..180 && note.trim().length in 1..12000 &&
+                (!canChangeDestination || dest in editTargets)
+            "return" -> note.isNotBlank()
+            else -> true
+        }
+        if (!valid) Text(when (command) {
+            "request", "respond" -> "أدخل نص الاستكمال من 1 إلى 3000 حرف."
+            "return" -> "أدخل سبب إعادة المسودة."
+            else -> if (canChangeDestination && dest !in editTargets) "اختر مكتبًا مستلمًا نشطًا."
+                else "الموضوع مطلوب حتى 180 حرفًا والنص حتى 12000 حرف."
+        })
+        Button(enabled = !busy && valid, onClick={
             busy=true
             scope.launch{try{
                 val body=when(command){
                     "request","respond","acknowledge"->JSONObject().put("action",command).put("message",note)
-                    "edit"->JSONObject().put("title",title).put("body",note).put("destinationOfficeId",letter.optString("originalDestinationOfficeId"))
+                    "edit"->JSONObject().put("title",title).put("body",note).put("destinationOfficeId", dest).put("isCircular", letter.optBoolean("isCircular"))
                     "assignment"->JSONObject().put("uid",who)
                     "forward"->JSONObject().put("targetOfficeId",dest)
                     "return"->JSONObject().put("note",note)
@@ -154,15 +249,16 @@ import org.json.JSONObject
                     "case-draft"->JSONObject().put("title",title).put("body",note).put("attachmentIds",JSONArray(selected)).apply{if(reviewer.isNotBlank())put("reviewerOffice",reviewer)}
                     else->JSONObject()
                 }
-                val route=when(command){"edit"->base;"request","respond","acknowledge"->"$base/case-followup";else->"$base/$command"}
+                val route=when(command){"delete-attachment" -> "$base/attachments/" + part(requireNotNull(removing).getString("id")); "edit"->base;"request","respond","acknowledge"->"$base/case-followup";else->"$base/$command"}
                 val file=supplement
                 val result=if(command=="respond" && file!=null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
                     val http=connection(route)
                     try{http.setRequestProperty("Authorization","Bearer $token");CitizenApi.sendFile(http,ctx.contentResolver,file,body)
-                        if(http.responseCode !in 200..299) throw StaffError(http.responseCode,"تعذر إرسال الاستكمال")
+                        requireUploadSuccess(http, "تعذر إرسال الاستكمال")
                         JSONObject()
                     }finally{http.disconnect()}
-                } else staffRequest(route,token,if(command in setOf("edit","assignment","case-attachments"))"PUT" else "POST",body)
+                } else if (command == "delete-attachment") staffRequest(route, token, "DELETE")
+                else staffRequest(route,token,if(command in setOf("edit","assignment","case-attachments"))"PUT" else "POST",body)
                 if(command=="case-draft")open(result.getJSONObject("letter").getString("id")) else reload()
                 command=""
             }catch(e:Exception){failed(e)}finally{busy=false}}
@@ -173,7 +269,7 @@ import org.json.JSONObject
     }
     val reference=letter.optString("referenceNumber")
     if(reference.isNotBlank()){
-        TextButton(enabled=!busy,onClick={scope.launch{try{
+        if (status == "sent" && !isCase) TextButton(enabled=!busy,onClick={scope.launch{try{
             val valid=staffRequest("/api/verify/"+part(reference)).optBoolean("isValid")
             message=if(valid)"تم التحقق من الوثيقة" else "تعذر التحقق من الوثيقة"
         }catch(e:Exception){failed(e)}}}){Text("التحقق الإلكتروني")}
@@ -181,8 +277,3 @@ import org.json.JSONObject
     }
     if(message.isNotEmpty())Text(message)
 }
-
-
-
-
-
