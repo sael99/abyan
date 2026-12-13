@@ -15,6 +15,7 @@ if "--prepare" in sys.argv:
     marker = '    require(path.startsWith("/api/"))'
     assert marker in source
     fixture = {
+        "/api/healthz": {"authentication":"postgres","demoMode":False},
         "/api/offices": {"offices":[
             {"id":"office","nameAr":"مكتب تجريبي"},
             {"id":"destination","nameAr":"مكتب الاستلام التجريبي"}
@@ -101,7 +102,15 @@ shot("01-login-offline")
 adb("shell","cmd","connectivity","airplane-mode","disable")
 adb("shell","svc","wifi","enable")
 time.sleep(3)
-tap(find("المكتب"))
+tap(find("الدخول بالبريد الإلكتروني",scroll=1))
+find("اختر حساب الموظف",scroll=1)
+tap(find("اختر حسابًا من القائمة",scroll=1))
+tap(find("مدير — مكتب تجريبي"))
+find("office.manager@abyan.example",cls="android.widget.EditText",scroll=1)
+shot("01-email-picker")
+print("PASS: generated manager address on isolated PostgreSQL login screen")
+tap(find("الدخول بالمكتب والصفة",scroll=-1))
+tap(find("المكتب",scroll=1))
 tap(find("مكتب تجريبي"))
 for attempt in range(3):
     time.sleep(1)

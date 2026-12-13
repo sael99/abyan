@@ -85,6 +85,7 @@ class StaffActivity : ComponentActivity() {
     }
     @Composable private fun Login() {
         var email by remember { mutableStateOf("") }
+        var selectedAccount by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
         var office by remember { mutableStateOf("") }
         var role by remember { mutableStateOf("clerk") }
@@ -136,7 +137,7 @@ class StaffActivity : ComponentActivity() {
             Text("البوابة الرسمية لتداول المخاطبات والمذكرات الإدارية بين مكاتب المحافظة",style=MaterialTheme.typography.bodySmall)
             if(!online) Text("تسجيل الدخول متاح عند الاتصال بالإنترنت.")
             if (loginNotice.isNotBlank()) Text(loginNotice)
-            TextButton(enabled=!busy,onClick={byOffice=!byOffice; error=""}){Text(if(byOffice)"الدخول بالبريد الإلكتروني" else "الدخول بالمكتب والصفة")}
+            TextButton(enabled=!busy,onClick={byOffice=!byOffice; password=""; error=""}){Text(if(byOffice)"الدخول بالبريد الإلكتروني" else "الدخول بالمكتب والصفة")}
             if(byOffice){
                 if (loadingOffices) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (online && officeError.isNotBlank()) {
@@ -147,7 +148,57 @@ class StaffActivity : ComponentActivity() {
                     StaffChoice("المكتب",office,offices.map{it.optString("id") to it.optString("nameAr")}){office=it;error=""}
                     StaffChoice("الصفة",role,listOf("clerk" to "سكرتارية المكتب","manager" to "مدير المكتب")){role=it;error=""}
                 }
-            } else OutlinedTextField(email,{email=it},label={Text("البريد الإلكتروني")},singleLine=true)
+            } else {
+                var showAccounts by remember(online, refresh) { mutableStateOf(false) }
+                LaunchedEffect(online, refresh) {
+                    if (!online) return@LaunchedEffect
+                    try {
+                        val health = staffRequest("/api/healthz")
+                        showAccounts = health.opt("authentication") == "postgres" &&
+                            health.opt("demoMode") == false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The optional picker must never block manual sign-in.
+                        showAccounts = false
+                    }
+                }
+                if (showAccounts && !loadingOffices && officeError.isBlank()) {
+                    val choices = remember(offices) {
+                        val collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ar"))
+                        val listed = offices.filterNot {
+                            it.optString("id") in setOf("digital_portal", "sensitive_complaints")
+                        }.sortedWith { a, b -> collator.compare(a.optString("nameAr"), b.optString("nameAr")) }
+                        buildList {
+                            if (listed.isNotEmpty()) {
+                                add("" to "اختر حسابًا من القائمة")
+                                add("governor@abyan.example" to "المحافظ")
+                                listed.forEach {
+                                    val id = it.optString("id").replace('_', '-')
+                                    val name = it.optString("nameAr")
+                                    add("$id.manager@abyan.example" to "مدير — $name")
+                                    add("$id.secretary@abyan.example" to "سكرتير — $name")
+                                }
+                            }
+                        }
+                    }
+                    if (choices.isNotEmpty()) {
+                        Text("اختر حساب الموظف")
+                        if (!busy) StaffChoice("اختر حسابًا من القائمة", selectedAccount, choices) {
+                            selectedAccount = it
+                            email = it
+                            password = ""
+                            error = ""
+                        }
+                    }
+                }
+                OutlinedTextField(email, {
+                    email = it
+                    selectedAccount = ""
+                    password = ""
+                    error = ""
+                }, enabled = !busy, label = { Text("البريد الإلكتروني") }, singleLine = true)
+            }
             OutlinedTextField(password,{password=it},label={Text("كلمة المرور الرسمية")},singleLine=true,visualTransformation=PasswordVisualTransformation())
             if(error.isNotBlank()) Text(error)
             val validIdentity = if (byOffice) !loadingOffices && officeError.isEmpty() && office.isNotBlank()
