@@ -34,13 +34,23 @@ def adb(*args):
     return subprocess.check_output(["adb",*args],text=True).strip()
 
 def find(text=None, cls=None):
+    nodes = []
     until=time.monotonic()+45
     while time.monotonic()<until:
-        adb("shell","uiautomator","dump","/sdcard/staff.xml")
-        nodes=ElementTree.fromstring(adb("shell","cat","/sdcard/staff.xml")).iter("node")
+        try:
+            result = adb("shell","uiautomator","dump","/sdcard/staff.xml")
+            if "dumped" not in result.lower():
+                time.sleep(1)
+                continue
+            nodes = list(ElementTree.fromstring(adb("shell","cat","/sdcard/staff.xml")).iter("node"))
+        except (subprocess.CalledProcessError, ElementTree.ParseError):
+            time.sleep(1)
+            continue
         for n in nodes:
             if (text is None or n.get("text")==text) and (cls is None or n.get("class")==cls): return n
         time.sleep(1)
+    print([n.get("text") for n in nodes if n.get("text")])
+    shot("missing")
     raise RuntimeError(f"Missing UI element: {text} {cls}")
 
 def tap(node):
@@ -52,6 +62,7 @@ def shot(name):
     Path("staff-screens").mkdir(exist_ok=True)
     (Path("staff-screens")/(name+".png")).write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
 
+adb("shell","settings","put","secure","show_ime_with_hard_keyboard","0")
 adb("shell","wm","size","1080x2400")
 adb("shell","wm","density","360")
 adb("shell","am","start","-n","org.abyan.correspondence.compose/.Standard")
