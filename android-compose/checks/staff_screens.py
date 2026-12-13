@@ -56,11 +56,18 @@ def find(text=None, cls=None, scroll=0):
             continue
         for n in nodes:
             if (text is None or n.get("text")==text) and (cls is None or n.get("class")==cls): return n
-        if scroll and moves < 7:
-            adb("shell","input","swipe","510","1490","510",str(1490-480*scroll),"650")
-            moves += 1
+        if scroll and moves < 9:
+            regions = [tuple(map(int,re.findall(r'\d+',n.get("bounds"))))
+                       for n in nodes if n.get("scrollable")=="true"]
+            if regions:
+                l,t,r,b=max(regions,key=lambda box:box[3]-box[1])
+                x=str(l+(r-l)//4)
+                hi,lo=str(t+(b-t)*3//4),str(t+(b-t)//4)
+                print("scroll",text,l,t,r,b,scroll)
+                adb("shell","input","swipe",x,hi if scroll>0 else lo,x,lo if scroll>0 else hi,"500")
+                moves += 1
         time.sleep(1)
-    print([n.get("text") for n in nodes if n.get("text")])
+    print([(n.get("text"),n.get("bounds")) for n in nodes if n.get("text")])
     shot("missing")
     raise RuntimeError(f"Missing UI element: {text} {cls}")
 
@@ -118,7 +125,6 @@ tap(find("تحرير مراسلة جديدة"))
 # Verify the editor itself, not just the navigation bar shared by every section.
 find("مراسلة عامة")
 find("مكتب الاستلام التجريبي",scroll=1)
-adb("shell","input","swipe","510","990","510","1850","250")
 find("الموضوع",scroll=-1)
 tap(find(cls="android.widget.EditText"))
 enter_text("DemoSubject42")

@@ -14,8 +14,17 @@ def launch():
     adb("shell","am","start","-n",PKG+"/.Standard")
 
 def nodes():
-    adb("shell","uiautomator","dump","/sdcard/feed.xml")
-    return list(ET.fromstring(adb("shell","cat","/sdcard/feed.xml")).iter("node"))
+    # The first frame may still be switching from the launcher to Compose.
+    for attempt in range(6):
+        try:
+            result = adb("shell","uiautomator","dump","/sdcard/feed.xml")
+            if "dumped" in result.lower():
+                return list(ET.fromstring(adb("shell","cat","/sdcard/feed.xml")).iter("node"))
+        except (ET.ParseError, subprocess.CalledProcessError):
+            if attempt == 5:
+                raise
+        time.sleep(1)
+    raise RuntimeError("UIAutomator could not capture a fresh reader hierarchy")
 
 def tap(node):
     x1,y1,x2,y2 = map(int,re.findall(r"\d+",node.get("bounds","")))
