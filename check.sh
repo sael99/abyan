@@ -13,11 +13,16 @@ set -eu
 adb install -g probe.apk
 adb shell pm list packages | grep -F 'package:com.google.android.gms'
 adb logcat -c
+adb shell svc wifi enable
+adb shell svc data enable
+sleep 15
 adb shell am start -n org.abyan.correspondence.compose/.Standard
-for i in $(seq 1 90); do
+for i in $(seq 1 180); do
   if adb logcat -d -s AbyanProbe | grep -q SUBSCRIBED; then break; fi
   sleep 2
 done
+adb shell pidof org.abyan.correspondence.compose || true
+adb logcat -d | grep -oE "FATAL EXCEPTION|SERVICE_NOT_AVAILABLE|AUTHENTICATION_FAILED|MISSING_INSTANCEID_SERVICE|INTERNAL_SERVER_ERROR|FIS_AUTH_ERROR|FirebaseApp initialization successful|UnknownHostException|SSLHandshakeException|TOO_MANY_REGISTRATIONS|FirebaseInstallationsException" |sort |uniq -c || true
 adb logcat -d -s AbyanProbe | grep -E 'SUBSCRIBED|FAILED' | cut -c1-120 || true
 adb logcat -d -s AbyanProbe | grep -q SUBSCRIBED
 echo "PASS: test emulator subscribed"
