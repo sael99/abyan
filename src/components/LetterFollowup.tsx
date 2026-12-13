@@ -49,12 +49,12 @@ export function LetterFollowup({ letterId }: { letterId: string }) {
   }
 
   if (!result) return null;
-  return <section className="mb-4 space-y-2 rounded-lg border bg-white p-4">
+  return <section className="mb-4 min-w-0 space-y-2 rounded-lg border bg-white p-4">
     <h2 className="font-bold">الاطلاع ومسؤول المتابعة</h2>
     {result.read && <p>أول اطلاع لك: {new Date(result.read.firstReadAt).toLocaleString('ar-YE', { timeZone: 'Asia/Aden' })}</p>}
     <p>المسؤول: {result.assignment?.displayName ?? 'لم يُعيّن مسؤول بعد'}</p>
-    {!!result.people.length && <div className="flex flex-wrap items-center gap-2">
-      <label>مسؤول المتابعة<select className="ms-2 rounded border p-1" value={person} onChange={event => setPerson(event.target.value)}>
+    {!!result.people.length && <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-end">
+      <label className="flex w-full min-w-0 flex-col gap-1 sm:flex-1">مسؤول المتابعة<select className="w-full min-w-0 max-w-full rounded border p-1" value={person} onChange={event => setPerson(event.target.value)}>
         <option value="">بدون تكليف</option>{result.people.map(item => <option key={item.uid} value={item.uid}>{item.displayName}</option>)}
       </select></label>
       <button type="button" className="rounded border px-3 py-1" disabled={saving} onClick={() => void save()}>حفظ التكليف</button>

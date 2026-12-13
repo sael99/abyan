@@ -96,6 +96,17 @@ app.get('/api/healthz', (_req: Request, res: Response) => {
   });
 });
 
+function activeOffices() {
+  return OFFICES.filter(o => o.isActive !== false).sort((a,b) => a.nameAr.localeCompare(b.nameAr, 'ar') || a.id.localeCompare(b.id));
+}
+function requireActiveOffice(id: unknown) {
+  if (id === 'sensitive_complaints') throw {status:403, message:'تُحال الشكاوى الحساسة عبر مسار المراجعة المقيدة'};
+  if (!OFFICES.some(o => o.id === id && o.isActive !== false)) throw {status:400, message:'اختر جهة نشطة من الدليل'};
+}
+app.get('/api/admin/office-directory', authenticateToken, (req: AuthenticatedRequest,res) => {
+  if (!canAdministerPlatform(req.user!)) { res.sendStatus(403); return; }
+  res.json({offices:[...OFFICES].sort((a,b)=>a.nameAr.localeCompare(b.nameAr,'ar'))});
+});
 // System Status and Offices
 app.get('/api/status', (_req: Request, res: Response) => {
   const status = getFirebaseStatus();
@@ -122,12 +133,12 @@ app.put('/api/admin/offices', authenticateToken, async (req: AuthenticatedReques
 });
 
 app.get('/api/offices', (_req: Request, res: Response) => {
-  res.json({ offices: OFFICES });
+  res.set('Cache-Control','no-store').json({ offices: activeOffices() });
 });
 
 // Authenticated current user profile
 app.get('/api/auth/me', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
-  res.json({ user: { ...req.user, isGovernor: isGovernor(req.user!), mustChangePassword: req.mustChangePassword === true, canApprove: !req.mustChangePassword && await canApprove(req.user!), canManageAccounts: !req.mustChangePassword && isAccountOperator(req.user!) } });
+  res.json({ user: { ...req.user, canDelegatePublishing: !req.mustChangePassword && isPlatformAdmin(req.user!), isGovernor: isGovernor(req.user!), mustChangePassword: req.mustChangePassword === true, canApprove: !req.mustChangePassword && await canApprove(req.user!), canManageAccounts: !req.mustChangePassword && isAccountOperator(req.user!) } });
 });
 
 // List letters in a box
@@ -152,6 +163,7 @@ app.post(
   requireRole(['clerk', 'manager']),
   async (req: AuthenticatedRequest, res: Response) => {
     try {
+      requireActiveOffice(req.body.destinationOfficeId);
       const letter = await createDraftLetter(req.user!, req.body);
       res.status(201).json({ letter });
     } catch (err: unknown) {
@@ -185,7 +197,7 @@ app.get('/api/admin/accounts', authenticateToken, async (req: AuthenticatedReque
   catch (err) { const error = err as { status?: number; message?: string }; res.status(error.status ?? 503).json({ error: error.status ? error.message : 'تعذّر تحميل الحسابات' }); }
 });
 app.put('/api/admin/accounts', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
-  try { await manageAccount(req.user!, OFFICES, req.body ?? {}); res.sendStatus(204); }
+  try { await manageAccount(req.user!, activeOffices(), req.body ?? {}); res.sendStatus(204); }
   catch (err) { const error = err as { status?: number; message?: string }; res.status(error.status ?? 503).json({ error: error.status ? error.message : 'تعذّر حفظ الحساب' }); }
 });
 
@@ -347,6 +359,7 @@ app.put(
   requireRole(['clerk', 'manager']),
   async (req: AuthenticatedRequest, res: Response) => {
     try {
+      requireActiveOffice(req.body.destinationOfficeId);
       const letter = await updateDraftLetter(req.params.id, req.user!, req.body);
       res.json({ letter });
     } catch (err: unknown) {
@@ -412,7 +425,7 @@ app.post(
   requireRole(['clerk', 'manager']),
   async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const letter = await sendLetter(req.params.id, req.user!, OFFICES.map(o => o.id));
+      const letter = await sendLetter(req.params.id, req.user!, activeOffices().filter(o => o.id !== 'sensitive_complaints').map(o => o.id));
       res.json({ letter, message: letter.caseStep === 'final_reply'
         ? 'تم إرسال الرد النهائي وإغلاق المعاملة' : 'تم إرسال المراسلة بنجاح إلى المكتب المستلم' });
     } catch (err: unknown) {
@@ -430,6 +443,7 @@ app.post(
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { targetOfficeId } = req.body;
+      requireActiveOffice(targetOfficeId);
       const letter = await forwardLetter(req.params.id, req.user!, targetOfficeId as OfficeId);
       res.json({ letter, message: `تمت إحالة المراسلة بنجاح إلى مكتب ${targetOfficeId}` });
     } catch (err: unknown) {

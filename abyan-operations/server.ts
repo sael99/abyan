@@ -19,7 +19,7 @@ const store = memoryStore(new Date(), accountFile(join(dataDir, 'accounts.json')
 if (onlinePreview) {
   store.updateAccounts(state => { state.passwords.set('admin', hashPassword(adminPassword!)); });
 }
-startAssignmentPush(() => store.read(state => [...state.incidents.values()].map(({id, internalHistory}) => ({id, internalHistory}))));
+if (process.env.ABYAN_PUSH_ENABLED === '1' || (onlinePreview && process.env.ABYAN_PUSH_ENABLED !== '0')) startAssignmentPush(() => store.read(state => [...state.incidents.values()].map(({id, internalHistory}) => ({id, internalHistory}))));
 const app = createApp(store, { demoLogin: !onlinePreview && process.env.OPERATIONS_DEMO_LOGIN !== '0', onlinePreview });
 app.use('/.data', (_req, res) => { res.sendStatus(404); });
 app.use('/offline-map', express.static(join(dataDir, 'offline-map'), { index: false, redirect: false, dotfiles: 'deny' }));

@@ -5,8 +5,8 @@ web=/var/www/abyan-portal/public
 corr=/opt/abyan/correspondence-office-login
 install -d "$base" "$web/push"
 install -m 644 service.mjs "$base/"
-install -m 644 worker.js index.html "$web/push/"
-install -m 644 client.bundle.js "$web/push/client.js"
+install -m 644 worker.js index.html settings.css "$web/push/"
+install -m 644 client.bundle.js "$web/push/settings-v1.js"
 install -m 644 abyan-push.service /etc/systemd/system/
 sudo -u abyan-app psql -X -v ON_ERROR_STOP=1 -d abyan_correspondence -f - <schema.sql
 install -m 644 assignment-push.ts "$ops/"

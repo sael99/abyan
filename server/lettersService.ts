@@ -570,6 +570,7 @@ export async function sendLetter(
   }
 
   const destination = letter.originalDestinationOfficeId;
+  if (!letter.isCircular && allOffices && !allOffices.includes(destination)) throw {status:400, message:'الجهة المستلمة غير نشطة'};
   const now = new Date().toISOString();
 
   const previousUpdatedAt = letter.updatedAt;

@@ -3,8 +3,15 @@ import { useAuth } from '../context/AuthContext';
 import type { Office } from '../types';
 
 const field = 'block w-full rounded-lg border border-slate-300 p-2';
-export function OfficeAdminPage({ offices, onSaved }: { offices: Office[]; onSaved: () => Promise<void> }) {
+export function OfficeAdminPage({ offices: activeOffices, onSaved }: { offices: Office[]; onSaved: () => Promise<void> }) {
   const { token } = useAuth();
+  const [offices,setOffices] = useState(activeOffices);
+  async function loadDirectory() {
+    const response = await fetch('/api/admin/office-directory', {headers:{Authorization:'Bearer '+token}});
+    if (!response.ok) throw new Error('تعذر تحميل دليل الجهات');
+    setOffices((await response.json()).offices);
+  }
+  useEffect(()=>{if(token) void loadDirectory().catch(e=>setMessage(e.message));},[token]);
   const [selected, setSelected] = useState('');
   const [kind, setKind] = useState('office');
   const [message, setMessage] = useState('');
@@ -16,10 +23,10 @@ export function OfficeAdminPage({ offices, onSaved }: { offices: Office[]; onSav
     setBusy(true); setMessage('');
     try {
       const response = await fetch('/api/admin/offices', { method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, kind, ...(office ? { id: office.id } : {}) }) });
+        body: JSON.stringify({ ...values, isActive:values.isActive === "on", kind, ...(office ? { id: office.id } : {}) }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      await onSaved(); setSelected(''); setMessage('تم حفظ المكتب وتحديث القوائم.');
+      await onSaved(); await loadDirectory(); setSelected(''); setMessage('تم حفظ المكتب وتحديث القوائم.');
     } catch (error) { setMessage((error as Error).message); }
     finally { setBusy(false); }
   }
@@ -31,6 +38,7 @@ export function OfficeAdminPage({ offices, onSaved }: { offices: Office[]; onSav
       setSelected(event.target.value); setKind(offices.find(item => item.id === event.target.value)?.kind ?? 'office'); setMessage('');
     }}><option value="">جهة جديدة</option>{offices.map(item => <option key={item.id} value={item.id}>{item.nameAr}</option>)}</select></label>
     <form key={selected + kind} onSubmit={save} className="grid gap-3 sm:grid-cols-2">
+      <label><input type="checkbox" name="isActive" defaultChecked={office?.isActive !== false}/> جهة نشطة</label>
       <label>الاسم<input className={field} name="nameAr" required maxLength={150} defaultValue={office?.nameAr} /></label>
       <label>الرمز (حروف لاتينية وأرقام وشرطة)<input className={field} name="code" required pattern="[A-Za-z0-9-]{2,24}" defaultValue={office?.code} /></label>
       {kind === 'branch' && <>

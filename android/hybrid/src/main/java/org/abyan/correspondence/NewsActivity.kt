@@ -85,7 +85,7 @@ class NewsActivity: ComponentActivity(){
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);target=intent.getStringExtra("article");FeedWorker.refresh(this)}
     private fun service(path:String){
         val uri=Uri.parse(ORIGIN+path)
-        val screen=if(uri.path in setOf("/services/complaints/apply","/services/track"))CitizenActivity::class.java else PortalActivity::class.java
+        val screen=if(uri.path=="/correspondence/")StaffActivity::class.java else if(uri.path in setOf("/services/complaints/apply","/services/track"))CitizenActivity::class.java else PortalActivity::class.java
         startActivity(Intent(this,screen).setData(uri))
     }
     @Composable private fun Screen(){
@@ -102,9 +102,9 @@ class NewsActivity: ComponentActivity(){
         }
         val applyPath="/services/complaints/apply"
         val links=listOf("الرئيسية" to "home","الأخبار" to "news","الإعلانات" to "announcement",
-            "تقديم طلب أو شكوى" to applyPath,"إرسال بلاغ" to "$applyPath?kind=report","متابعة طلب" to "/services/track",
-            "دليل الخدمات" to "/services","المكاتب والمديريات" to "/offices","تواصل معنا" to "/contact",
-            "تسجيل الدخول إلى المنصة" to "/correspondence/","غرف العمليات" to "/operations/","إعدادات الإشعارات" to "settings")
+            "تقديم طلب أو شكوى" to applyPath,"متابعة طلب" to "/services/track",
+            "دليل الخدمات" to "/services","تواصل معنا" to "/contact",
+            "تسجيل الدخول إلى المنصة" to "/correspondence/","إعدادات الإشعارات" to "settings")
         fun open(page:String){
             when(page){
                 "home","news","announcement"->{target=null;section=page}

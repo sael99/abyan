@@ -16,7 +16,7 @@ self.addEventListener('push', event => {
   const data = event.data?.json()?.data;
   if (!data || !Object.hasOwn(sections, data.kind)) return;
   event.waitUntil(self.registration.showNotification(data.title, {
-    tag:'abyan-' + data.event, lang:'ar', dir:'rtl', data:{path:notificationPath(data.kind, data.itemId)}
+    icon:'/abyan-map-icon-180.png', tag:'abyan-' + data.event, lang:'ar', dir:'rtl', data:{path:notificationPath(data.kind, data.itemId)}
   }).then(() => fetch('/api/push/receipt', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({receipt:data.receipt})})));
 });
 self.addEventListener('notificationclick', event => {

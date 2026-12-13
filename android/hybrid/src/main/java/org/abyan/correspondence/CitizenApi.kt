@@ -44,6 +44,10 @@ internal object CitizenApi {
         return JSONObject().put("uri",uri.toString()).put("name",name).put("mime",mime)
     }
     suspend fun upload(cr:ContentResolver,file:JSONObject,credentials:JSONObject)=request("files"){c->
+        sendFile(c,cr,file,credentials)
+        checked(c)
+    }
+    fun sendFile(c:HttpURLConnection,cr:ContentResolver,file:JSONObject,credentials:JSONObject){
         val boundary=UUID.randomUUID().toString()
         c.requestMethod="POST";c.doOutput=true;c.setChunkedStreamingMode(16384);c.readTimeout=120000
         c.setRequestProperty("Content-Type","multipart/form-data; boundary=$boundary")
@@ -56,7 +60,6 @@ internal object CitizenApi {
             stream.use{input->val buf=ByteArray(16384);var size=0;while(true){val n=input.read(buf);if(n<0)break;size+=n;require(size<=limit){"المرفق أكبر من 5 ميغابايت."};out.write(buf,0,n)}}
             text("\r\n--$boundary--\r\n")
         }
-        checked(c)
     }
     suspend fun download(cr:ContentResolver,uri:Uri,id:String,credentials:JSONObject)=request("files/${Uri.encode(id)}/download"){c->
         writeJson(c,credentials);checked(c)

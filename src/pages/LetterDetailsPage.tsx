@@ -334,7 +334,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
 
   // Available forward targets from full offices list
   const availableForwardTargets = offices.filter(
-    o => o.id !== 'governor_finance' && o.id !== letter.sourceOfficeId && !letter.receivedOffices.includes(o.id)
+    o => o.id !== 'sensitive_complaints' && o.id !== 'governor_finance' && o.id !== letter.sourceOfficeId && !letter.receivedOffices.includes(o.id)
   );
 
   return (

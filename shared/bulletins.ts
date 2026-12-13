@@ -25,6 +25,7 @@ export interface PublishedBulletin extends BulletinText {
 }
 
 export interface Bulletin {
+  createdByUid?: string;
   id: string;
   revision: number;
   updatedAt: string;

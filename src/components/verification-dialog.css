@@ -22,3 +22,30 @@ dialog.viewport-dialog {
   .verification-search button { justify-content: center; }
   .viewport-dialog > div > .p-6 { padding: 1rem; }
 }
+
+/* Keep the verification form inside the phone screen, including in landscape. */
+@media screen and (max-width: 600px), screen and (pointer: coarse) and (max-height: 600px) {
+  dialog.viewport-dialog[open]:has(.verification-search) {
+    display: block;
+    inset: 0;
+    width: 100vw;
+    width: 100dvw;
+    height: 100vh;
+    height: 100dvh;
+    padding: 0;
+    background: white;
+  }
+  dialog.viewport-dialog > div:has(.verification-search) {
+    width: 100%;
+    max-width: none;
+    min-height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+  .verification-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .verification-search input { font-size: max(1rem, 16px); }
+  .verification-search button { justify-content: center; }
+}

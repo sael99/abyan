@@ -1,1 +1,41 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>إشعارات بوابة أبين</title><style>body{font:1.05rem/1.7 system-ui;background:#f2f6f5;color:#173c36;margin:0}main{max-width:34rem;margin:6vh auto;padding:2rem;background:white;border-radius:1rem}label{display:block;margin:.8rem 0}select,input,button{font:inherit;padding:.45rem;max-width:100%}button{cursor:pointer}a{color:#075a48}fieldset{border:0;padding:0}</style><main><a href="/">بوابة أبين الإلكترونية</a><h1>إشعارات المتصفح</h1><form><label>الإشعارات المطلوبة <select name="channel"><option value="public">أخبار البوابة وإعلاناتها</option><option value="staff">المراسلات والإحالات</option><option value="citizen">تحديثات طلب المواطن</option><option value="operations">إسناد بلاغات غرف العمليات</option></select></label><fieldset hidden><label>رقم الطلب <input name="reference" dir="ltr"></label><label>رقم الجوال أو رمز المتابعة السابق <input type="password" name="secret" autocomplete="off"></label></fieldset><button value="add">تفعيل الإشعارات</button> <button value="remove">إلغاء اشتراك هذه الفئة</button></form><p role="status" aria-live="polite"></p></main><script type="module" src="/push/client.js"></script></html>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf8ef">
+  <link rel="icon" href="/abyan-map-icon-64.png"><link rel="apple-touch-icon" href="/abyan-map-icon-180.png">
+  <link rel="stylesheet" href="/push/settings.css?v=1">
+  <title>إشعارات أخبار أبين وإعلاناتها</title>
+</head>
+<body>
+  <header><div class="topbar"><a class="brand" href="/"><img src="/abyan-map-icon-180.png" alt="" width="58" height="58"><strong>بوابة أبين الرقمية</strong></a><a class="back" href="/">العودة إلى البوابة <span aria-hidden="true">←</span></a></div></header>
+  <main>
+    <div class="settings">
+      <section class="intro" aria-labelledby="heading">
+        <h1 id="heading">إشعارات أخبار أبين وإعلاناتها</h1>
+        <p id="description">يصلك تنبيه على هذا الجهاز عند نشر خبر من أخبار المحافظة أو إعلان جديد. اضغط على التنبيه لقراءة التفاصيل.</p>
+      </section>
+      <section class="preview" aria-labelledby="preview-title">
+        <div class="preview-head"><h2 id="preview-title">مثال لما سيصلك</h2><div class="switch" id="examples" role="group" aria-label="معاينة الإشعار"><button type="button" data-example="news" aria-pressed="true">خبر</button><button type="button" data-example="announcement" aria-pressed="false">إعلان</button></div></div>
+        <div class="sample" aria-live="polite">
+          <div class="sample-brand"><img src="/abyan-map-icon-64.png" alt="" width="33" height="33">بوابة أبين الرقمية</div>
+          <p id="headline">تربية أبين تتابع مراجعة ملفات مستحقات المعلمين</p>
+        </div>
+      </section>
+      <form class="controls">
+        <fieldset id="citizen-fields" hidden disabled><legend>بيانات متابعة الطلب</legend>
+          <label>رقم الطلب<input name="reference" dir="ltr" autocomplete="off" maxlength="28" required></label>
+          <label>رقم الجوال أو رمز المتابعة السابق<input name="secret" type="password" dir="ltr" autocomplete="off" maxlength="32" required></label>
+        </fieldset>
+        <p id="enabled" class="enabled" hidden><span aria-hidden="true">✓</span> <b id="enabled-text"></b></p>
+        <p id="permission-note" hidden></p>
+        <button id="activate" type="submit" value="add" disabled>تفعيل الإشعارات على هذا الجهاز</button>
+        <button id="remove" class="link-button" type="submit" value="remove" formnovalidate hidden>إيقاف إشعارات هذه الفئة</button>
+        <p id="feedback" role="status" aria-live="polite"></p>
+        <noscript>يتطلب تفعيل الإشعارات تشغيل JavaScript في المتصفح.</noscript>
+      </form>
+    </div>
+    <div class="related"><a id="related" href="/push/?channel=citizen">أريد إشعارات عن طلبي <span aria-hidden="true">←</span></a></div>
+  </main>
+  <script type="module" src="/push/settings-v1.js"></script>
+</body></html>

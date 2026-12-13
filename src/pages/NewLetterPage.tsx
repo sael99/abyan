@@ -42,11 +42,11 @@ export const NewLetterPage: React.FC<NewLetterPageProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // Available offices excluding user's own office
-  const availableDestinations = offices.filter(o => o.id !== user?.officeId && o.id !== 'governor_finance');
+  const availableDestinations = offices.filter(o => o.id !== user?.officeId && o.id !== 'governor_finance' && o.id !== 'sensitive_complaints');
 
   // Ensure default selection is valid
   React.useEffect(() => {
-    if (availableDestinations.length > 0 && destinationOfficeId === user?.officeId) {
+    if (availableDestinations.length > 0 && !availableDestinations.some(o => o.id === destinationOfficeId) && !template && !isCircular) {
       setDestinationOfficeId(availableDestinations[0].id);
     }
   }, [user?.officeId, availableDestinations]);

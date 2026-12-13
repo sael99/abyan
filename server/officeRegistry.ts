@@ -41,6 +41,7 @@ export async function saveOffice(user: AppUser, input: Record<string, unknown>) 
     throw { status: 400, message: 'أدخل الاسم والرمز اللاتيني وسبب التغيير بصورة صحيحة' };
   }
   const db: FirebaseFirestore.Firestore = getAdminFirestore();
+  if (input.isActive !== undefined && typeof input.isActive !== 'boolean') throw {status:400, message:'حالة الجهة غير صالحة'};
   const officeId = typeof id === 'string' ? id : 'office_' + randomUUID();
   await db.runTransaction(async tx => {
     // Reading the registry within the transaction serializes duplicate code/branch checks.
@@ -65,7 +66,7 @@ export async function saveOffice(user: AppUser, input: Record<string, unknown>) 
         throw { status: 409, message: 'يوجد فرع لهذا المكتب في المديرية المختارة' };
       }
     }
-    const office: Office = { ...previous, id: officeId, nameAr: nameAr.trim(), code: normalizedCode,
+    const office: Office = { ...previous, isActive: typeof input.isActive === "boolean" ? input.isActive : previous?.isActive !== false, id: officeId, nameAr: nameAr.trim(), code: normalizedCode,
       category: previous?.category ?? 'executive', kind: kind as Office['kind'],
       createdAt: previous?.createdAt ?? new Date().toISOString(),
       ...(kind === 'branch' ? { parentOfficeId: String(parentOfficeId), districtId: String(districtId) } : {}) };

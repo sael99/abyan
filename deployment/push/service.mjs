@@ -38,6 +38,17 @@ async function subscribe(req,res){
  res.sendStatus(204);
 }
 for(const method of ['post','delete'])app[method]('/api/push/subscription',(req,res)=>subscribe(req,res).catch(()=>res.sendStatus(503)));
+app.post('/api/push/subscription/status', async (req, res) => {
+  const token = req.body?.token;
+  if (typeof token !== 'string' || !/^[\w:.-]{60,2048}$/.test(token)) return res.sendStatus(400);
+  try {
+    const {rowCount} = await pool.query(
+      "SELECT 1 FROM push_devices WHERE token=$1 AND channel='public' AND subject='all'", [token]);
+    res.set('Cache-Control', 'no-store').json({subscribed: rowCount > 0});
+  } catch {
+    res.sendStatus(503);
+  }
+});
 app.post('/api/push/receipt',(req,res)=>{
  if(typeof req.body?.receipt!=='string'|| !/^[0-9a-f-]{36}$/.test(req.body.receipt))return res.sendStatus(400);
  pool.query('UPDATE push_receipts SET displayed=now() WHERE receipt=$1 AND displayed IS NULL',[req.body.receipt]).then(()=>res.sendStatus(204)).catch(()=>res.sendStatus(503));

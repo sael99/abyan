@@ -1,4 +1,5 @@
 import { ArrowLeft, Calendar, FilePlus2, FileText, RefreshCw, Search, Send } from 'lucide-react';
+import { OfficesContext } from '../context/OfficesContext';
 import React, { useEffect, useState } from 'react';
 import { ConfidentialityBadge } from '../components/ConfidentialityBadge';
 import { OfficeBadge } from '../components/OfficeBadge';
@@ -14,6 +15,8 @@ interface OutboxPageProps {
 
 export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLetter }) => {
   const { token, user } = useAuth();
+  const offices = React.useContext(OfficesContext);
+  const [officeFilter,setOfficeFilter] = useState('');
   const [letters, setLetters] = useState<Letter[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +55,7 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
   };
 
   const filteredLetters = letters.filter((l) => {
+    if (officeFilter && l.originalDestinationOfficeId !== officeFilter) return false;
     if (statusFilter === 'all') return true;
     return l.status === statusFilter;
   });
@@ -101,6 +105,9 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
             </button>
           )}
 
+          <select aria-label="الجهة المستلمة" value={officeFilter} onChange={e=>setOfficeFilter(e.target.value)}>
+            <option value="">جميع الجهات</option>{offices.map(o=><option key={o.id} value={o.id}>{o.nameAr}</option>)}
+          </select>
           <form onSubmit={handleSearchSubmit} className="relative">
             <input
               type="text"

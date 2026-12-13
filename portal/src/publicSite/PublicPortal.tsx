@@ -3,12 +3,13 @@ import {HomeImagesReady,useHomeImagesReady} from './homeImages';
 import {HomeSections,HomeHeader,HomeFooter} from './HomeSections';
 import {AbyanSceneProvider,AbyanBackdrop} from './AbyanScenes';
 import type { Homepage } from './homepage';
-import { homepage, publicContent } from './publishedContent';
+import { homepage, publicContent, citizenHomepage } from './publishedContent';
 import { createContext, useContext, useEffect, useState, lazy, Suspense, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUpLeft, Building2, ChevronLeft, ClipboardList, FileCheck2, Files, Landmark, MapPin, Menu, MessageSquare, Search, ShieldCheck, Truck, BriefcaseBusiness, X, Clock3 } from 'lucide-react';
 const CitizenPortal=lazy(()=>import('../CitizenPortal'));
 const LetterVerificationModal=lazy(()=>import('../../../src/components/LetterVerificationModal').then(module=>({default:module.LetterVerificationModal})));
-import {NewsCard,AnnouncementCard,ArticleMetadata,announcementExpired} from './ArticleCards';
+import {NewsCard,AnnouncementCard,ArticleMetadata,deadlineStatus,orderAnnouncements} from './ArticleCards';
+import { ArticleFeedNotice, type FeedState } from './ArticleFeedNotice';
 import { OfficesContext } from '../../../src/context/OfficesContext';
 import type { Office } from '../../../src/types';
 import type { PortalContent, PortalService, PortalArticle } from './portalContent';
@@ -64,17 +65,40 @@ function Offices({offices,error}: {offices:Office[];error:string}) {
 
 function OfficeDetail({offices,id,error}: {offices:Office[];id:string;error:string}) {const {services:serviceCatalog,officeProfiles}=useContext(ContentContext);const profile=officeProfiles.find(o=>o.id===id);const office=offices.find(o=>o.id===id);if(!office)return <><PageHeading title="دليل الجهات" description={error||'جارٍ تحميل بيانات الجهة…'}/><div className="shell"><a href="/directorates">العودة إلى الجهات</a></div></>;const services=serviceCatalog.filter(s=>s.officeId===id);const branches=offices.filter(o=>o.parentOfficeId===id);return <><PageHeading title={isDirectorate(office)?office.nameAr.replace(/\s*\(يافع\)/g,''):office.nameAr} description="بيانات الجهة والخدمات المرتبطة بها."/><div className="shell section"><nav className="directory-nav"><a className="outline-button" href={isDirectorate(office)?'/directorates':'/offices?category=all'}>{isDirectorate(office)?'العودة إلى المديريات':'العودة إلى المكاتب والإدارات'}</a></nav><div className="paper-panel"><h2>بيانات الجهة</h2><p>رمز الجهة: <b dir="ltr">{office.code}</b></p>{office.parentOfficeId&&<p>المكتب الرئيسي: <a href={'/offices/'+office.parentOfficeId}>{offices.find(o=>o.id===office.parentOfficeId)?.nameAr}</a></p>}{office.districtId&&<p>المديرية: {offices.find(o=>o.id===office.districtId)?.nameAr}</p>}{profile?<><p>{profile.description}</p><dl>{[["العنوان",profile.address],["الهاتف",profile.phone],["البريد الإلكتروني",profile.email],["ساعات العمل",profile.workingHours]].filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></>:<p>يضاف وصف الاختصاص ووسائل التواصل بعد اعتماد البيانات الرسمية.</p>}</div><h2 className="subheading">الخدمات المرتبطة</h2><div className="service-grid">{services.map(s=><ServiceCard key={s.id} service={s}/>)}</div>{!services.length&&<p className="notice">لا توجد خدمات منشورة لهذه الجهة حالياً.</p>}{branches.length>0&&<><h2 className="subheading">فروع المكتب</h2><div className="office-grid">{branches.map(o=><a key={o.id} href={'/offices/'+o.id}><MapPin/><h3>{o.nameAr}</h3><ArrowLeft/></a>)}</div></>}</div></>; }
 function NotFound() {return <><PageHeading title="الصفحة غير موجودة" description="قد يكون الرابط غير صحيح. يمكنك العودة للرئيسية أو البحث في دليل الخدمات."/><div className="shell section"><a href="/" className="primary-button">العودة إلى الرئيسية</a></div></>;}
-function Articles({announcements=false}:{announcements?:boolean}) {
-  const {articles}=useContext(ContentContext);
-  const [query,setQuery]=useState('');const [status,setStatus]=useState('all');
-  const relevant=articles.filter(a=>announcements?a.kind==='announcement':a.kind!=='announcement');
-  const results=relevant.filter(a=>normalize(a.title+' '+a.summary+' '+a.category+' '+(a.issuer??'')).includes(normalize(query))&&(!announcements||status==='all'||(status==='expired'?announcementExpired(a):!announcementExpired(a))));
-  return <><PageHeading title={announcements?'الإعلانات والمواعيد المهمة':'آخر أخبار المحافظة'} description={announcements?'إعلانات الجهات والمواعيد المرتبطة بها. تبقى الإعلانات المنتهية متاحة للرجوع إليها.':'الأخبار والأدلة المنشورة، مع تاريخ النشر ومصدر المعلومة.'}/><div className="shell section">
-    <form className="search-panel" onSubmit={e=>e.preventDefault()}><label className="search-input"><Search size={20} aria-hidden="true"/><input aria-label={announcements?'البحث في الإعلانات':'البحث في الأخبار'} placeholder="ابحث بالعنوان أو الموضوع…" value={query} onChange={e=>setQuery(e.target.value)}/></label>{announcements&&<label>الموعد<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">جميع الإعلانات</option><option value="active">لم ينتهِ موعدها</option><option value="expired">انتهى موعدها</option></select></label>}{(query||status!=='all')&&<button type="button" className="text-link" onClick={()=>{setQuery('');setStatus('all');}}>مسح البحث والتصفية</button>}</form>
-    <h2 className="sr-only">{announcements?'قائمة الإعلانات':'قائمة الأخبار والأدلة'}</h2><p className="result-count" role="status">{results.length} {announcements?'إعلان':'مادة منشورة'}</p><div className={announcements?'announcements-list':'editorial-grid'}>{results.map(a=>announcements?<AnnouncementCard article={a} key={a.id}/>:<NewsCard article={a} key={a.id}/>)}</div>{!results.length&&<p className="empty-state">لا توجد {announcements?'إعلانات':'أخبار'} تطابق البحث. جرّب كلمة أخرى أو امسح التصفية.</p>}
-  </div></>;
+function Articles({ announcements = false, feed }: { announcements?: boolean; feed: FeedState }) {
+  const { articles } = useContext(ContentContext);
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('all');
+  const guides = !announcements && new URLSearchParams(location.search).get('type') === 'guides';
+  const label = announcements ? 'الإعلانات' : guides ? 'أدلة استخدام البوابة' : 'أخبار السلطة المحلية';
+  const relevant = announcements
+    ? orderAnnouncements(articles.filter(a => a.kind === 'announcement'))
+    : articles.filter(a => a.kind === (guides ? 'guide' : 'news'));
+  const results = relevant.filter(a => normalize([a.title, a.summary, a.category, a.issuer].join(' ')).includes(normalize(query))
+    && (!announcements || status === 'all' || deadlineStatus(a) === status));
+  const settled = guides || (!feed.pending && !feed.failed);
+  return <><PageHeading title={announcements ? 'الإعلانات والمواعيد المهمة' : label} description={announcements
+    ? 'الإعلانات السارية مرتّبة بحسب أقرب موعد نهائي.' : guides ? 'إرشادات التقديم والمتابعة واستخدام الخدمات.' : 'أخبار المحافظة ومكاتبها ومديرياتها.'}/>
+    <div className="shell section">
+      {!announcements && <nav className="editorial-tabs" aria-label="أقسام النشر">
+        <a href="/news" aria-current={!guides ? 'page' : undefined}>أخبار السلطة المحلية</a>
+        <a href="/news?type=guides" aria-current={guides ? 'page' : undefined}>أدلة استخدام البوابة</a>
+      </nav>}
+      <form className="search-panel" onSubmit={e=>e.preventDefault()}>
+        <label className="search-input"><Search size={20} aria-hidden="true"/><input aria-label={'البحث في '+label} placeholder="ابحث بالعنوان أو الموضوع…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        {announcements && <label>الموعد<select value={status} onChange={e=>setStatus(e.target.value)}>
+          <option value="all">جميع الإعلانات</option><option value="active">سارية بموعد محدّد</option><option value="undated">بلا موعد محدّد</option><option value="expired">انتهى موعدها</option>
+        </select></label>}
+        {(query || status !== 'all') && <button type="button" className="text-link" onClick={()=>{setQuery('');setStatus('all');}}>مسح البحث والتصفية</button>}
+      </form>
+      {!guides && <ArticleFeedNotice feed={feed} label={label}/>}
+      {(settled || results.length > 0) && <p className="result-count" role="status">عدد النتائج: {results.length.toLocaleString('ar-YE')}</p>}
+      <div className={announcements ? 'announcements-list' : 'editorial-grid'}>
+        {results.map(a=>announcements ? <AnnouncementCard article={a} key={a.id}/> : <NewsCard article={a} key={a.id}/>)}
+      </div>
+      {settled && !results.length && <p className="empty-state">{query || status !== 'all' ? 'لا توجد نتائج تطابق البحث والتصفية.' : 'لا توجد مواد منشورة في هذا القسم حالياً.'}</p>}
+    </div></>;
 }
-
 
 function PublicPortalContent() {
   const [offices,setOffices]=useState<Office[]>([]);const [error,setError]=useState('');
@@ -90,6 +114,12 @@ function PublicPortalContent() {
   const [published, setPublished] = useState<PublishedBulletin[]>([]);
   const [pendingArticles, setPendingArticles] = useState(true);
   const [articlesError, setArticlesError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const feed: FeedState = { pending: pendingArticles, failed: articlesError, retry: () => {
+    setPendingArticles(true);
+    setArticlesError(false);
+    setAttempt(n => n + 1);
+  }};
   const readsArticles = path === '/' || /^\/(news|announcements)(\/|$)/.test(path);
   useEffect(() => {
     if (!readsArticles) return;
@@ -122,7 +152,7 @@ function PublicPortalContent() {
       window.removeEventListener('focus', load);
       window.clearInterval(timer);
     };
-  }, [readsArticles]);
+  }, [readsArticles, attempt]);
   const [directory, setDirectory] = useState<PortalContent>();
   const [liveHome, setLiveHome] = useState<Homepage>();
   const [preview, setPreview] = useState<{ home: Homepage; images: Record<string, string> }>();
@@ -140,7 +170,7 @@ function PublicPortalContent() {
     }
     const controller = new AbortController();
     fetch('/api/public/homepage', { cache: 'no-store', signal: controller.signal })
-      .then(response => response.ok ? response.json() : undefined).then(home => { if (home) setLiveHome(home); })
+      .then(response => response.ok ? response.json() : undefined).then(home => { if (home) setLiveHome(citizenHomepage(home)); })
       .catch(() => undefined);
     return () => controller.abort();
   }, [isPreview]);
@@ -162,7 +192,7 @@ function PublicPortalContent() {
   const chrome = preview?.home ?? liveHome ?? homepage;
   const updates=portalContent.articles;
   let content:ReactNode;
-  if(path==='/')content=<HomeSections home={chrome} content={portalContent} imageUrl={imageUrl}/>;
+  if(path==='/')content=<HomeSections home={chrome} content={portalContent} feed={feed} imageUrl={imageUrl}/>;
   else if(path==='/services')content=<Services offices={offices}/>;
   else if(['/citizen','/services/complaints/apply','/services/track'].includes(path)){
     const tracking=path==='/services/track';
@@ -171,11 +201,11 @@ function PublicPortalContent() {
   else if(path.startsWith('/services/'))content=<ServiceDetail id={path.split('/')[2]} offices={offices}/>;
   else if(path==='/offices'||path==='/directorates')content=<Offices offices={offices} error={error}/>;
   else if(path.startsWith('/offices/'))content=offices.some(o=>o.id===path.split('/')[2]&&isDirectorate(o))?<OfficeDetail offices={offices} id={path.split('/')[2]} error={error}/>:offices.length?<NotFound/>:<p role="status">جارٍ تحميل المديرية…</p>;
-  else if(path==='/news')content=<Articles/>;
-  else if(path==='/announcements')content=<Articles announcements/>;
+  else if(path==='/news')content=<Articles feed={feed}/>;
+  else if(path==='/announcements')content=<Articles announcements feed={feed}/>;
   else if(path.startsWith('/news/')||path.startsWith('/announcements/')){
     const article=updates.find(u=>u.id===path.split('/')[2] && (path.startsWith('/announcements/') ? u.kind === 'announcement' : u.kind !== 'announcement'));
-    content=article?<><PageHeading title={article.title} description={article.summary}/><article className="shell section reading-panel"><ArticleMetadata article={article}/><div className="article-gallery">{article.images?.map(image=>{const url='/api/public/articles/'+article.id+'/images/'+image.id;return <figure key={image.id}><img loading="lazy" decoding="async" width="960" height="600" src={url+'?width=960'} srcSet={`${url}?width=480 480w, ${url}?width=960 960w, ${url}?width=1600 1600w`} sizes="(max-width: 860px) calc(100vw - 40px), 820px" alt={image.alt}/><figcaption>{image.alt}</figcaption></figure>;})}</div>{article.body.map((p,index)=><p key={index}>{p}</p>)}<a className="text-link" href={article.kind==='announcement'?'/announcements':'/news'}>العودة إلى {article.kind==='announcement'?'الإعلانات':'الأخبار'} <ArrowLeft size={18}/></a></article></>:pendingArticles?<p className="shell section" role="status">جارٍ تحميل المادة…</p>:articlesError?<p className="shell section" role="alert">تعذر تحميل المادة. أعد المحاولة.</p>:<NotFound/>;
+    content=article?<><PageHeading title={article.title} description={article.summary}/><article className="shell section reading-panel"><ArticleMetadata article={article}/><div className="article-gallery">{article.images?.map(image=>{const url='/api/public/articles/'+article.id+'/images/'+image.id;return <figure key={image.id}><img loading="lazy" decoding="async" width="960" height="600" src={url+'?width=960'} srcSet={`${url}?width=480 480w, ${url}?width=960 960w, ${url}?width=1600 1600w`} sizes="(max-width: 860px) calc(100vw - 40px), 820px" alt={image.alt}/><figcaption>{image.alt}</figcaption></figure>;})}</div>{article.body.filter(p => article.kind !== 'announcement' || !/^تاريخ انتهاء (?:الإعلان|الاعلان)\s*[:：]\s*$/.test(p.trim())).map((p,index)=><p key={index}>{p}</p>)}<a className="text-link" href={article.kind==='announcement'?'/announcements':article.kind==='guide'?'/news?type=guides':'/news'}>العودة إلى {article.kind==='announcement'?'الإعلانات':article.kind==='guide'?'الأدلة':'الأخبار'} <ArrowLeft size={18}/></a></article></>:pendingArticles?<p className="shell section" role="status">جارٍ تحميل المادة…</p>:articlesError?<div className="shell section"><ArticleFeedNotice feed={feed} label="المادة"/></div>:<NotFound/>;
   }
   else if (path === '/about') content = <>
     <PageHeading title="عن محافظة أبين" description="نبذة عن المحافظة ومديرياتها والقطاع الزراعي والخدمات الرقمية المخطط لها."/>
@@ -217,7 +247,7 @@ function PublicPortalContent() {
   else if(path==='/privacy')content=<><PageHeading title="الخصوصية والمساعدة" description="إرشادات تقديم الطلبات ومتابعتها."/><article className="shell section reading-panel"><h2>بيانات الطلب</h2><p>تُستخدم البيانات المدخلة لمعالجة الطلب ومتابعته. تظهر للمستفيد حالته والرد المنشور وطلبات الاستكمال، وتبقى الإفادات الداخلية ضمن بيئة الموظفين.</p><h2>حماية المتابعة</h2><p>احتفظ برقم الطلب ورقم الجوال المستخدم للتقديم ولا تشاركهما مع الآخرين.</p><a href="/contact" className="text-link">المساعدة والتواصل <ArrowLeft size={18}/></a></article></>;
   else if(path==='/verify')content=<><PageHeading title="التحقق من وثيقة" description="تحقّق من صحة مرجع الوثيقة الصادرة عبر نظام المراسلات."/><div className="shell section"><button className="primary-button" onClick={()=>setVerify(true)}><FileCheck2/> فتح التحقق من وثيقة</button></div></>;
   else content=<NotFound/>;
-  return <ContentContext.Provider value={portalContent}><OfficesContext.Provider value={offices}><div className="public-portal redesign public-focus is-inner abyan-theme abyan-local-identity" lang="ar" dir="rtl"><AbyanBackdrop featured={path === '/' ? chrome.sections.find(section => section.id === 'hero' && section.visible)?.image ?? undefined : undefined} resolveImage={imageUrl}/><a className="skip-link" href="#main-content">انتقل إلى المحتوى</a><div className="ag-shell"><HomeHeader section={chrome.header} imageUrl={imageUrl}><main id="main-content" tabIndex={-1}>{readsArticles && articlesError && <p className="shell section" role="status">تعذر تحديث الأخبار والإعلانات مؤقتًا.</p>}{content}</main><HomeFooter section={chrome.footer} imageUrl={imageUrl}/></HomeHeader></div>{verify&&<div className="public-verification"><Suspense fallback={<p role="status">جارٍ تحميل التحقق…</p>}><LetterVerificationModal initialRef={new URLSearchParams(location.search).get('verify')??''} onClose={()=>setVerify(false)}/></Suspense></div>}</div></OfficesContext.Provider></ContentContext.Provider>;
+  return <ContentContext.Provider value={portalContent}><OfficesContext.Provider value={offices}><div className="public-portal redesign public-focus is-inner abyan-theme abyan-local-identity" lang="ar" dir="rtl"><AbyanBackdrop featured={path === '/' ? chrome.sections.find(section => section.id === 'hero' && section.visible)?.image ?? undefined : undefined} resolveImage={imageUrl}/><a className="skip-link" href="#main-content">انتقل إلى المحتوى</a><div className="ag-shell"><HomeHeader section={chrome.header} imageUrl={imageUrl}><main id="main-content" tabIndex={-1}>{content}</main><HomeFooter section={chrome.footer} imageUrl={imageUrl}/></HomeHeader></div>{verify&&<div className="public-verification"><Suspense fallback={<p role="status">جارٍ تحميل التحقق…</p>}><LetterVerificationModal initialRef={new URLSearchParams(location.search).get('verify')??''} onClose={()=>setVerify(false)}/></Suspense></div>}</div></OfficesContext.Provider></ContentContext.Provider>;
 }
 export default function PublicPortal(){
   const imagesReady=useHomeImagesReady(path==='/');

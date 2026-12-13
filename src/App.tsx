@@ -181,7 +181,7 @@ const AppContent: React.FC = () => {
               {currentTab === 'accounts' && user.canManageAccounts && <AccountAdminPage offices={offices} />}
               {currentTab === 'homepage' && user.canManageAccounts && <HomepageAdminPage />}
               {currentTab === 'portal-directory' && user.canManageAccounts && <ContentAdminPage offices={offices} />}
-              {currentTab === 'bulletins' && user.canManageAccounts && token && <BulletinAdminPage token={token} />}
+              {currentTab === 'bulletins' && (user.canDelegatePublishing || user.canPublishBulletins) && token && <BulletinAdminPage token={token} />}
               {currentTab === 'audit' && <AuditLogPage />}
               {currentTab === 'citizen' && token && <CitizenDesk user={user} token={token} offices={offices} />}
             </>

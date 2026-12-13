@@ -9,9 +9,23 @@ export function formatPublicDate(value?: string) {
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeZone: 'Asia/Aden' }).format(date);
 }
 
-export function announcementExpired(article: PortalArticle) {
-  if (!article.deadline || !/^\d{4}-\d{2}-\d{2}$/.test(article.deadline)) return false;
-  return Date.now() >= new Date(article.deadline + 'T23:59:59.999+03:00').getTime() + 1;
+export function deadlineStatus(article: PortalArticle, now = Date.now()) {
+  const date = article.deadline;
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'undated';
+  const end = Date.parse(date + 'T23:59:59.999+03:00');
+  if (!Number.isFinite(end) || new Date(end).toISOString().slice(0, 10) !== date) return 'undated';
+  return now > end ? 'expired' : 'active';
+}
+
+export function orderAnnouncements(articles: PortalArticle[], now = Date.now()) {
+  const order = { active: 0, undated: 1, expired: 2 };
+  return [...articles].sort((a, b) => {
+    const first = deadlineStatus(a, now), second = deadlineStatus(b, now);
+    if (first !== second) return order[first] - order[second];
+    if (first === 'undated') return 0;
+    const byDate = a.deadline!.localeCompare(b.deadline!);
+    return first === 'expired' ? -byDate : byDate;
+  });
 }
 
 export function ArticleImage({ article, full = false }: { article: PortalArticle; full?: boolean }) {
@@ -28,11 +42,14 @@ export function ArticleImage({ article, full = false }: { article: PortalArticle
 
 export function ArticleMetadata({ article }: { article: PortalArticle }) {
   const published = formatPublicDate(article.publishedAt);
+  const status = deadlineStatus(article);
   return <div className="article-meta">
+    {article.kind === 'announcement' && <strong className={'announcement-deadline ' + status}><Clock3 size={17} aria-hidden="true" />
+      {status === 'undated' ? 'لم يُحدّد موعد نهائي' : <>{status === 'expired' ? 'انتهى الموعد في ' : 'سارٍ حتى '}<time dateTime={article.deadline}>{new Intl.DateTimeFormat('ar-YE', {dateStyle:'long', timeZone:'Asia/Aden'}).format(new Date(article.deadline + 'T12:00:00+03:00'))}</time></>}
+    </strong>}
     <span>{article.kind === 'announcement' ? 'إعلان' : article.kind === 'guide' ? 'دليل إرشادي' : 'خبر'}{article.category ? ' · ' + article.category : ''}</span>
     {published && <span><CalendarDays size={15} aria-hidden="true" />نُشر <time dateTime={article.publishedAt}>{published}</time></span>}
     {article.kind === 'announcement' && article.issuer && <span>الجهة المعلنة: {article.issuer}</span>}
-    {article.kind === 'announcement' && article.deadline && <span className={announcementExpired(article) ? 'deadline expired' : 'deadline'}><Clock3 size={15} aria-hidden="true" />{announcementExpired(article) ? 'انتهى الموعد: ' : 'آخر موعد: '}<time dateTime={article.deadline}>{formatPublicDate(article.deadline)}</time></span>}
   </div>;
 }
 
@@ -46,5 +63,5 @@ export function NewsCard({ article, featured = false }: { article: PortalArticle
 }
 
 export function AnnouncementCard({ article }: { article: PortalArticle }) {
-  return <article className="announcement-row"><span className="announcement-icon" aria-hidden="true"><Megaphone size={23} /></span><div><ArticleImage article={article} /><ArticleMetadata article={article} /><h3><a href={'/announcements/' + article.id}>{article.title}</a></h3><p>{article.summary}</p><a className="text-link" href={'/announcements/' + article.id}>عرض التفاصيل <ArrowLeft size={18} aria-hidden="true" /></a></div></article>;
+  return <article className="announcement-row"><span className="announcement-icon" aria-hidden="true"><Megaphone size={23} /></span><div><ArticleMetadata article={article} /><h3><a href={'/announcements/' + article.id}>{article.title}</a></h3><ArticleImage article={article} /><p>{article.summary}</p><a className="text-link" href={'/announcements/' + article.id}>عرض التفاصيل <ArrowLeft size={18} aria-hidden="true" /></a></div></article>;
 }

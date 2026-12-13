@@ -1,5 +1,6 @@
 import type { Office } from './types.js';
 export const DEFAULT_OFFICES: Office[] = [
+  { id: 'sensitive_complaints', nameAr: 'الشكاوى الحساسة', code: 'SENS-CMP', category: 'executive', createdAt: new Date().toISOString() },
   // ديوان عام المحافظة
   {
     id: 'governor_office',

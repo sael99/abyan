@@ -22,15 +22,25 @@ function platformLink(value: string | undefined, fallback: string) {
 export const correspondenceLink = platformLink(window.ABYAN_PORTAL?.correspondenceUrl, '/correspondence/');
 const operationsLink = platformLink(window.ABYAN_PORTAL?.operationsUrl, '/operations/');
 
-export const homepage = snapshot as unknown as Homepage;
+// Adapt the earlier published hero defaults while keeping editor-authored copy and link destinations.
+export function citizenHomepage(home: Homepage): Homepage {
+  return {...home, sections: home.sections.map(section => {
+    if (section.id !== 'hero') return section;
+    const text = {...section.text};
+    if (text.description === 'هيبةٌ تُصان، وتنميةٌ تُبنى.') text.description = 'قدّم بلاغًا أو شكوى أو مقترحًا، وتابع ردّ الجهة من هنا.';
+    return {...section, text, items: section.items.map(item => {
+      if (item.href === '/services/complaints/apply?kind=report' && item.title === 'إرسال بلاغ')
+        return {...item, href: '/services/complaints/apply', title: 'تقديم طلب'};
+      if (item.href === '/services/track' && ['متابعة بلاغ','متابعة طلب'].includes(item.title)) return {...item, title: 'متابعة طلبي'};
+      return item;
+    })};
+  })};
+}
+export const homepage = citizenHomepage(snapshot as unknown as Homepage);
 for (const section of [homepage.header, ...homepage.sections, homepage.footer]) {
   for (const item of section.items) {
     if (item.href === '/staff') item.href = correspondenceLink;
-    if (item.href === '/services/complaints/apply?kind=report') {
-      item.href = '/services/complaints/apply';
-      item.title = 'تقديم شكوى أو مقترح';
-    }
-    if (item.href === '/services/track') item.title = 'متابعة طلب';
+
   }
 }
 homepage.sections.find(section => section.id === 'quick')?.items.push(

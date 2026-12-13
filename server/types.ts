@@ -44,6 +44,7 @@ export interface DigitalSignature {
 }
 
 export interface Office {
+  isActive?: boolean;
   id: OfficeId;
   nameAr: string;
   code: string;
@@ -62,6 +63,8 @@ export interface AppUser {
   officeId: OfficeId;
   role: UserRole;
   department?: string;
+  canPublishBulletins?: boolean;
+  canDelegatePublishing?: boolean;
   isActive: boolean;
   createdAt?: string;
 }

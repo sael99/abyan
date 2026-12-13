@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { lazy, Suspense } from 'react';
 import './index.css';
+import './correspondence-glass.css';
 
 const App = lazy(() => import('./App'));
 const citizenUrl = import.meta.env.VITE_ABYAN_CITIZEN_URL

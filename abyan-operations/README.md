@@ -84,3 +84,7 @@ python build-map.py --hillshade hillshade.tif --primary primary.gpkg --secondary
 
 تعرض طبقة القمر الصناعي لقطة MODIS Terra من NASA GIBS بتاريخ 2025-01-15 في العرض الواسع. ابتداءً من مستوى التكبير 12 تستخدم فسيفساء Sentinel-2 لعام 2016 بدقة مصدر تقارب 10 أمتار، من [EOxCloudless](https://cloudless.eox.at/documentation/faq). تُقدّم المقاطع من `sentinel/` داخل الحزمة وتُحدد شبكة إحداثياتها في `manifest.json`. انسخ مجلد الحزمة كاملًا عند نقلها إلى جهاز آخر.
 
+
+## معاينة غرف العمليات على VPS
+
+ابنِ الواجهة على المسار المخصص لها باستخدام `VITE_ABYAN_PORTAL_URL=/ npm run build -- --base /operations/`. شغّل `node server.ts` مع `NODE_ENV=production` و`OPERATIONS_VPS_PREVIEW=true` وكلمة مرور مستقلة لحساب `admin` في `OPERATIONS_ADMIN_PASSWORD`. عيّن `OPERATIONS_DATA_DIR` إلى مجلد خاص يملك مستخدم الخدمة حق الكتابة فيه. يستمع الخادم على الحلقة المحلية. يمرر وكيل HTTPS المسار `/operations/` إلى المنفذ 3100 مع حذف البادئة، وضبط رأس `Host` على `127.0.0.1` و`X-Forwarded-For` على عنوان الزائر. تخزن نسخة المعاينة السجلات في ملفات JSON وتتيح حسابات الاختبار التي يهيئها المشغّل.

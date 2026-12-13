@@ -44,6 +44,19 @@ export function AccountAdminPage({ offices }: { offices: Office[] }) {
       <option value="">إنشاء حساب جديد</option>
       {accounts.map(entry => <option key={entry.uid} value={entry.uid}>{entry.uid === user?.uid ? 'مسؤول البوابة (محمي) — ' : ''}{entry.displayName} · {entry.email}</option>)}
     </select></label>
+    {account?.isActive && user?.canDelegatePublishing && account.uid !== user.uid && <label className="flex gap-2">
+      <input type="checkbox" disabled={busy} checked={account.canPublishBulletins === true} onChange={async event => {
+        const enabled = event.target.checked;
+        setBusy(true);
+        try {
+          const response = await fetch('/api/admin/accounts/' + encodeURIComponent(account.uid) + '/publishing', {
+            method:'PUT', headers, body:JSON.stringify({enabled})
+          });
+          if (!response.ok) throw new Error('تعذر تعديل صلاحية النشر');
+          await load();
+          setMessage(enabled ? 'تم منح صلاحية النشر.' : 'تم سحب صلاحية النشر.');
+        } catch(error) {setMessage((error as Error).message);} finally {setBusy(false);}
+      }}/>نشر الأخبار والإعلانات</label>}
     {account?.uid === user?.uid ? <p>حساب مسؤول البوابة محمي من التعطيل وتغيير الصلاحية من هذه الشاشة.</p> : <form key={selected} onSubmit={save} className="grid gap-3 sm:grid-cols-2">
       {!account && <>
         <label>الاسم<input name="displayName" required maxLength={120} className={field} /></label>

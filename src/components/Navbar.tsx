@@ -77,7 +77,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     reader: { label: 'مطّلع ومفتش', badge: 'bg-slate-100 text-slate-800 border-slate-300' },
   };
 
-  const roleInfo = (user.canManageAccounts ? { label: 'مسؤول البوابة الرقمية', badge: 'bg-blue-100 text-blue-900' } : roleLabels[user.role]) || {
+  const roleInfo = (user.canManageAccounts ? { label: user.isGovernor ? 'المحافظ' : 'مسؤول البوابة الرقمية', badge: 'bg-blue-100 text-blue-900' } : roleLabels[user.role]) || {
     label: user.role,
     badge: 'bg-slate-100 text-slate-800 border-slate-300',
   };
@@ -99,12 +99,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const accountItems = [
     { tab: 'password', label: 'تغيير كلمة المرور', icon: KeyRound },
+    ...(user.canDelegatePublishing || user.canPublishBulletins ? [{ tab: 'bulletins', label: 'الأخبار والإعلانات', icon: Newspaper }] : []),
     ...(user.canManageAccounts ? [
       { tab: 'offices', label: 'إدارة المكاتب والفروع', icon: Building2 },
       { tab: 'settings', label: 'الإعدادات التقنية', icon: Settings },
       { tab: 'homepage', label: 'تحرير الصفحة الرئيسية', icon: PanelsTopLeft },
       { tab: 'portal-directory', label: 'تحرير دليل الخدمات والجهات', icon: BookOpen },
-      { tab: 'bulletins', label: 'الأخبار والإعلانات', icon: Newspaper },
       { tab: 'accounts', label: 'إدارة الحسابات', icon: Users },
     ] : []),
   ];
@@ -138,7 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
+      <header className="correspondence-top bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex min-h-18 items-center justify-between gap-2 py-2">
             {/* الشعار والهوية الرسمية لمحافظة أبين */}
@@ -201,9 +201,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         </div>
       </header>
-      <div dir="rtl" className={'mx-auto w-full max-w-[100rem] flex-1 px-3 sm:px-6 lg:grid lg:items-start lg:gap-6 ' +
-        (sidebarCollapsed ? 'lg:grid-cols-[4.5rem_minmax(0,1fr)]' : 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]')}>
-        <aside className="mt-4 rounded-xl border border-slate-200 bg-white shadow-xs lg:sticky lg:top-24 lg:mt-6 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+      <div dir="rtl" className={'correspondence-workspace' + (sidebarCollapsed ? ' correspondence-workspace-compact' : '')}>
+        <aside className="correspondence-rail">
           <button
             ref={menuToggle}
             type="button"
@@ -216,7 +215,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             قائمة التنقل
             <ChevronDown className={'ms-auto h-4 w-4 transition-transform' + (menuOpen ? ' rotate-180' : '')} aria-hidden="true" />
           </button>
-          <div className="hidden border-b border-slate-100 p-2 lg:block">
+          <div className="correspondence-rail-controls hidden lg:block">
             <button
               type="button"
               title={sidebarAction}
@@ -230,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className={itemLabelClass}>{sidebarAction}</span>
             </button>
           </div>
-          <nav id="workspace-navigation" aria-label="أقسام منصة المراسلات" className={(menuOpen ? 'block' : 'hidden') + ' p-2 lg:block'}>
+          <nav id="workspace-navigation" aria-label="أقسام منصة المراسلات" className={(menuOpen ? 'block' : 'hidden') + ' correspondence-rail-links lg:block'}>
             {officeItems.map(renderItem)}
             {(import.meta.env.VITE_ABYAN_OPERATIONS_URL || import.meta.env.DEV) && (
               <a href={import.meta.env.VITE_ABYAN_OPERATIONS_URL || 'http://127.0.0.1:3100'} title={sidebarCollapsed ? 'غرف العمليات' : undefined} className={itemClass + ' text-slate-700 hover:bg-slate-100'}>

@@ -120,7 +120,8 @@ function assertVisible(request:StoredRequest|undefined, req:CitizenAuthRequest):
  if(!canReadCitizen(request,req.user!,req.citizenReviewers??[]))throw new RequestError(404,'الطلب غير موجود.');
 }
 
-export function citizenRouter(offices: readonly Office[]): Router {
+export function citizenRouter(registry: readonly Office[]): Router {
+  const availableOffices = () => registry.filter(o => o.isActive !== false && o.id !== 'sensitive_complaints');
   const router = Router();
   const parseJson = json({ limit: '64kb' });
   router.use((_req, res, next) => {
@@ -133,10 +134,10 @@ export function citizenRouter(offices: readonly Office[]): Router {
     if (typeof kind !== 'string' || !Object.hasOwn(citizenKinds, kind)) {
       throw new RequestError(400, 'اختر شكوى أو بلاغاً أو مقترحاً.');
     }
-    if(districtId && !offices.some(o=>o.id===districtId&&o.category==='directorate'))throw new RequestError(400,'اختر مديرية صحيحة.');
-    if(suggestedOfficeId && !offices.some(o=>o.id===suggestedOfficeId))throw new RequestError(400,'الجهة المقترحة غير صحيحة.');
+    if(districtId && !availableOffices().some(o=>o.id===districtId&&o.category==='directorate'))throw new RequestError(400,'اختر مديرية صحيحة.');
+    if(suggestedOfficeId && !availableOffices().some(o=>o.id===suggestedOfficeId))throw new RequestError(400,'الجهة المقترحة غير صحيحة.');
     const sensitive=req.body.sensitive===true||req.body.sensitive==='true';
-    if(sensitive&&(kind!=='complaint'||!offices.some(o=>o.id===complainedOfficeId)))throw new RequestError(400,'حدد الجهة المشكو منها للشكوى الحساسة.');
+    if(sensitive&&(kind!=='complaint'||!availableOffices().some(o=>o.id===complainedOfficeId)))throw new RequestError(400,'حدد الجهة المشكو منها للشكوى الحساسة.');
     if(category&&!Object.hasOwn(citizenCategories,category))throw new RequestError(400,'الفئة غير صحيحة.');
     let terms:string[];try{terms=privacyTerms(req.body.redactionTerms);}catch(error){throw new RequestError(400,(error as Error).message);}
     const smsConsent=req.body.smsConsent===true||req.body.smsConsent==='true';if(smsConsent&&!citizenSimulationEnabled())throw new RequestError(409,'الإرسال الخارجي لم يُفعّل بعد.');
@@ -214,7 +215,7 @@ export function citizenRouter(offices: readonly Office[]): Router {
   }));
 
 
-  router.get('/options', endpoint(async (_req,res)=>{res.json({smsMode:citizenSimulationEnabled()?'simulation':'disabled',offices:offices.map(({id,nameAr,category})=>({id,nameAr,category}))});}));
+  router.get('/options', endpoint(async (_req,res)=>{res.json({smsMode:citizenSimulationEnabled()?'simulation':'disabled',offices:availableOffices().map(({id,nameAr,category})=>({id,nameAr,category}))});}));
   router.post('/feedback',rateLimit(20),parseJson,endpoint(async(req,res)=>{
     const verified=await verifyTracking(req),policy=await citizenPolicy(), db=citizenDatabase(),ref=requests(db).doc(verified.reference);
     const result=await db.runTransaction(async tx=>{
@@ -260,7 +261,7 @@ export function citizenRouter(offices: readonly Office[]): Router {
   router.post('/files',rateLimit(15),multipart,endpoint((req,res)=>attach(req,res,false)));
   router.post('/files/:fileId/download',rateLimit(30),parseJson,endpoint((req,res)=>download(req,res,false)));
   router.use('/requests', authenticateToken, requireRole(['manager', 'clerk']), (req:CitizenAuthRequest,res,next)=>{reviewerIds().then(ids=>{req.citizenReviewers=ids;next();}).catch(()=>res.status(503).json({error:'تعذر التحقق من صلاحيات المراجعة.'}));});
-  router.get('/requests/task-owners',endpoint(async(req,res)=>{if(req.user!.officeId!==GOVERNOR||req.user!.role!=='manager')throw new RequestError(403,'غير مصرح');const officeId=req.query.officeId;if(typeof officeId!=='string'||!offices.some(o=>o.id===officeId))throw new RequestError(400,'اختر مكتباً');const users=await citizenDatabase().collection('users').where('officeId','==',officeId).get();res.json({users:users.docs.map(d=>({uid:d.id,...d.data()})).filter((u:any)=>u.isActive&&['manager','clerk'].includes(u.role)).map((u:any)=>({uid:u.uid,displayName:u.displayName}))});}));
+  router.get('/requests/task-owners',endpoint(async(req,res)=>{if(req.user!.officeId!==GOVERNOR||req.user!.role!=='manager')throw new RequestError(403,'غير مصرح');const officeId=req.query.officeId;if(typeof officeId!=='string'||!availableOffices().some(o=>o.id===officeId))throw new RequestError(400,'اختر مكتباً');const users=await citizenDatabase().collection('users').where('officeId','==',officeId).get();res.json({users:users.docs.map(d=>({uid:d.id,...d.data()})).filter((u:any)=>u.isActive&&['manager','clerk'].includes(u.role)).map((u:any)=>({uid:u.uid,displayName:u.displayName}))});}));
   router.get('/requests/oversight',endpoint(async(req:CitizenAuthRequest,res)=>{
    const {from,to,officeId,districtId}=req.query;
    if([from,to].some(v=>v!==undefined&&(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v)))))throw new RequestError(400,'تاريخ التصفية غير صالح.');
@@ -386,7 +387,7 @@ export function citizenRouter(offices: readonly Office[]): Router {
           event.text=requiredText(text,5000,'القرار وأسبابه والنتيجة المعلنة للمواطن');
           Object.assign(update,{stage:request.stage,proposalState:state,proposalUpdate:event.text});
           if(state==='pilot'){
-            const ownerUid=req.body.ownerUid,dueAt=req.body.dueAt,office=offices.find(o=>o.id===officeId);
+            const ownerUid=req.body.ownerUid,dueAt=req.body.dueAt,office=availableOffices().find(o=>o.id===officeId);
             if(!office||typeof ownerUid!=='string'||!ownerUid||ownerUid.includes('/')||typeof dueAt!=='string'||!Number.isFinite(Date.parse(dueAt))||Date.parse(dueAt)<=Date.now())throw new RequestError(400,'حدد جهة التنفيذ وحساب المسؤول وموعداً مستقبلياً للمهمة.');
             const owner=(await tx.get(db.collection('users').doc(ownerUid))).data();if(!owner?.isActive||owner.officeId!==officeId||!['manager','clerk'].includes(owner.role))throw new RequestError(400,'مسؤول المهمة غير فعال أو لا يتبع الجهة.');
             update.proposalTask={id:'TASK-'+request.reference,officeId,officeName:office.nameAr,ownerUid,ownerName:owner.displayName,dueAt:new Date(dueAt).toISOString(),status:'open',note:'',updatedAt:update.updatedAt!};
@@ -417,12 +418,12 @@ export function citizenRouter(offices: readonly Office[]): Router {
           break;
         case 'refer':
           if (request.stage !== 'received' && request.stage !== 'direct') break;
-          if (officeId === GOVERNOR || !offices.some(office => office.id === officeId)) {
+          if (officeId === GOVERNOR || !availableOffices().some(office => office.id === officeId)) {
             throw new RequestError(400, 'اختر مكتبًا مختصًا من القائمة.');
           }
           event.text=requiredText(text,1000,'سبب الإحالة');
           update.assignedOfficeId = officeId;
-          update.officeName=offices.find(o=>o.id===officeId)!.nameAr;
+          update.officeName=availableOffices().find(o=>o.id===officeId)!.nameAr;
           Object.assign(update,{assigneeUid:'',backupUid:'',assigneeName:'',backupName:''});
           update.stage = 'referred';
           event.targetOfficeId = officeId;

@@ -6,13 +6,18 @@ import { useAuth } from '../context/AuthContext';
 import { emulatorDemoPin } from '../firebaseClient';
 import type { Office } from '../types';
 
+const staffEmail = (officeId: string, role: 'manager' | 'secretary') =>
+  officeId.replaceAll('_', '-') + '.' + role + '@abyan.example';
+
 export const LoginPage: React.FC = () => {
   const { login, loginByOffice, postgresAuth, demoMode } = useAuth();
   const [offices, setOffices] = useState<Office[]>([]);
   const [officeId, setOfficeId] = useState('');
   const [officeRole, setOfficeRole] = useState<'manager' | 'clerk' | ''>('');
   const [loginWithEmail, setLoginWithEmail] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState('');
   const [officesError, setOfficesError] = useState('');
+  const listedOffices = offices.filter(office => !['digital_portal', 'sensitive_complaints'].includes(office.id));
   const useOfficeLogin = postgresAuth && !loginWithEmail;
 
   useEffect(() => {
@@ -66,7 +71,7 @@ export const LoginPage: React.FC = () => {
     const refresh = async () => {
       try {
         const response = await fetch('/api/demo/users-list', { cache: 'no-store', signal: controller.signal });
-        if (!response.ok) throw new Error('تعذّر تحميل قائمة الحسابات التجريبية.');
+        if (!response.ok) throw new Error('تعذّر تحميل قائمة الحسابات.');
         setDemoAccounts((await response.json()).users);
         setAccountsError('');
       } catch (error) {
@@ -81,7 +86,7 @@ export const LoginPage: React.FC = () => {
   const demoOffices = [...new Set(demoAccounts.map(account => account.office))];
 
   return (
-    <div className="min-h-screen bg-linear-to-b from-slate-100 via-slate-50 to-slate-200 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="correspondence-login min-h-screen bg-linear-to-b from-slate-100 via-slate-50 to-slate-200 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         {publicSettings.loginNotice && <p className="p-3 text-center" role="status">{publicSettings.loginNotice}</p>}
         {publicSettings.supportContact && <p className="text-center">الدعم: {publicSettings.supportContact}</p>}
@@ -103,7 +108,7 @@ export const LoginPage: React.FC = () => {
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4">
-        <div className="bg-white py-8 px-6 shadow-xl rounded-2xl border border-slate-200 sm:px-10">
+        <div className="correspondence-login-card bg-white py-8 px-6 shadow-xl rounded-2xl border border-slate-200 sm:px-10">
           {accountsError && <p role="status" className="mb-3 text-sm text-rose-800">{accountsError}</p>}
           {error && (
             <div className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-2">
@@ -136,9 +141,28 @@ export const LoginPage: React.FC = () => {
                   <option value="clerk">السكرتير</option>
                 </select>
               </div>
-            </> : <div>
+            </> : <>
+            {postgresAuth && !showDemoAccounts && <div>
+              <label htmlFor="login-staff-account" className="mb-1.5 block text-xs font-bold text-slate-800">اختر حساب الموظف</label>
+              <select id="login-staff-account" value={selectedAccount} disabled={loading || !listedOffices.length}
+                onChange={event => {
+                  setSelectedAccount(event.target.value);
+                  setEmail(event.target.value);
+                  setPassword('');
+                  setError(null);
+                }} className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                <option value="">{listedOffices.length ? 'اختر حسابًا من القائمة' : officesError ? 'قائمة الحسابات غير متاحة' : 'جارٍ تحميل قائمة الحسابات…'}</option>
+                <option value="governor@abyan.example">المحافظ</option>
+                {listedOffices.map(office => <optgroup key={office.id} label={office.nameAr}>
+                  <option value={staffEmail(office.id, 'manager')}>مدير — {office.nameAr}</option>
+                  <option value={staffEmail(office.id, 'secretary')}>سكرتير — {office.nameAr}</option>
+                </optgroup>)}
+              </select>
+              {officesError && <p role="status" className="mt-1 text-xs text-rose-800">{officesError}</p>}
+            </div>}
+            <div>
               <label htmlFor="login-account" className="mb-1.5 block text-xs font-bold text-slate-800">
-                {showDemoAccounts ? 'الحساب التجريبي' : 'البريد الإلكتروني المعتمد'}
+                {showDemoAccounts ? 'حساب الموظف' : 'البريد الإلكتروني'}
               </label>
               {showDemoAccounts ? (
                 <select
@@ -163,11 +187,12 @@ export const LoginPage: React.FC = () => {
                     <Mail className="h-4 w-4 text-slate-400" />
                   </div>
                   <input id="login-account" type="email" dir="ltr" value={email}
-                    onChange={event => setEmail(event.target.value)} placeholder="name@abyan.example" required
+                    onChange={event => { setEmail(event.target.value); setSelectedAccount(''); setPassword(''); setError(null); }} autoComplete="username" placeholder="name@abyan.example" required
                     className="block w-full rounded-lg border border-slate-300 py-2 pl-3 pr-10 text-sm" />
                 </div>
               )}
-            </div>}
+            </div>
+            </>}
             {postgresAuth && <button type="button" disabled={loading} onClick={() => {
               setLoginWithEmail(value => !value);
               setError(null);
@@ -177,7 +202,7 @@ export const LoginPage: React.FC = () => {
             </button>}
 
             <div>
-              <label htmlFor="login-password" className="block text-xs font-bold text-slate-800 mb-1.5">{emulatorDemoPin ? 'رمز الدخول التجريبي' : 'كلمة المرور الرسمية'}</label>
+              <label htmlFor="login-password" className="block text-xs font-bold text-slate-800 mb-1.5">{emulatorDemoPin ? 'رمز الدخول' : 'كلمة المرور الرسمية'}</label>
               <div className="relative rounded-md shadow-xs">
                 <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
                   <Lock className="h-4 w-4" />
@@ -219,7 +244,7 @@ export const LoginPage: React.FC = () => {
             </div>
             <div className="flex items-start gap-1.5">
               <Info className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
-              <p>{emulatorDemoPin ? 'رمز الحسابات التجريبية المهيّأة هو 12345. للحساب الجديد استخدم كلمة المرور التي عيّنها المسؤول.' : 'تولّد أداة التهيئة كلمات مرور قوية لكل حساب وتحفظها في ملف المشغّل غير المتتبع.'}</p>
+              <p>استخدم بيانات الدخول التي سلّمها لك مسؤول المنصة.</p>
             </div>
           </div>
         </div>

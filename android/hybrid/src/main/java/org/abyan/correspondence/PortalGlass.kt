@@ -31,7 +31,7 @@ private val panelShape = RoundedCornerShape(22.dp)
 }
 @Composable internal fun GlassPanel(modifier:Modifier=Modifier, click:(()->Unit)?=null, content:@Composable ColumnScope.()->Unit){
     val surface=modifier.fillMaxWidth().clip(panelShape)
-        .background(Brush.linearGradient(listOf(Color(0xe3265154),Color(0xd414373a))))
+        .background(Brush.linearGradient(listOf(Color(0xb3265154),Color(0x9914373a))))
         .border(1.dp,Color(0x64d2f7fd),panelShape)
     Column((if(click==null)surface else surface.clickable(onClick=click)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
 }

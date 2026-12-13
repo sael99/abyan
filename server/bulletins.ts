@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { validateMagicBytes } from './storage.js';
 import { postgres } from './postgresServices.js';
 import { authenticateToken, type AuthenticatedRequest } from './middleware.js';
-import { canAdministerPlatform } from './platformAccess.js';
+import { isPlatformAdmin } from './platformAccess.js';
 import { makeAuditEvent } from './audit.js';
 import { MAX_BULLETIN_IMAGES, MAX_BULLETIN_IMAGE_BYTES, type Bulletin, type BulletinImage, type BulletinText } from '../shared/bulletins.js';
 
@@ -66,7 +66,7 @@ function validate(value: unknown): BulletinText | undefined {
 const respond: (handler: RequestHandler) => RequestHandler = handler => (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   Promise.resolve().then(() => handler(req, res, next)).catch(error => {
-    if (error?.status === 400 || error?.status === 409 || error?.status === 404) {
+    if (error?.status === 403 || error?.status === 400 || error?.status === 409 || error?.status === 404) {
       res.status(error.status).json({ error: error.message });
       return;
     }
@@ -115,6 +115,7 @@ function serveImage(allowDraft: boolean) {
     const collection = storage();
     if (!collection || !isId(id) || !isId(imageId)) { res.sendStatus(404); return; }
     const entry = (await collection.doc(id).get()).data() as unknown as Bulletin | undefined;
+    if (allowDraft && !isPlatformAdmin((req as AuthenticatedRequest).user!) && entry?.createdByUid !== (req as AuthenticatedRequest).user!.uid) { res.sendStatus(403); return; }
     const visible = (allowDraft && entry?.draft.images?.some(image => image.id === imageId))
       || entry?.published?.images?.some(image => image.id === imageId);
     if (!visible) { res.sendStatus(404); return; }
@@ -135,18 +136,39 @@ function serveImage(allowDraft: boolean) {
 }
 bulletins.get('/public/articles/:id/images/:imageId', serveImage(false));
 
+bulletins.put('/admin/accounts/:uid/publishing', authenticateToken, respond(async (req: AuthenticatedRequest, res) => {
+  if (!req.user || !isPlatformAdmin(req.user)) { res.sendStatus(403); return; }
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean' || req.params.uid.length > 128) { res.sendStatus(400); return; }
+  if (!postgres) { res.sendStatus(503); return; }
+  const db = postgres.documents;
+  const ref = db.collection('users').doc(req.params.uid);
+  const operator = req.user;
+  await db.runTransaction(async tx => {
+    const profile = (await tx.get(ref)).data();
+    if (!profile) throw {status:404, message:'الحساب غير موجود'};
+    if (enabled && profile.isActive !== true) throw {status:400, message:'الحساب غير نشط'};
+    if ((profile.canPublishBulletins === true) === enabled) return;
+    tx.set(ref, {...profile, canPublishBulletins:enabled});
+    const event = makeAuditEvent(operator.officeId, operator, 'account_changed', ref.id, undefined,
+      enabled ? 'منح صلاحية نشر الأخبار والإعلانات' : 'سحب صلاحية نشر الأخبار والإعلانات');
+    tx.create(db.collection('auditEvents').doc(event.id), event);
+  });
+  res.json({enabled});
+}));
+
 bulletins.use('/admin/bulletins', authenticateToken, (req: AuthenticatedRequest, res, next) => {
   res.set('Cache-Control', 'no-store');
-  if (!req.user || !canAdministerPlatform(req.user)) { res.status(403).json({ error: 'النشر من صلاحيات مسؤول المنصة.' }); return; }
+  if (!req.user || (!isPlatformAdmin(req.user) && req.user.canPublishBulletins !== true)) { res.status(403).json({ error: 'النشر من صلاحيات مسؤول المنصة.' }); return; }
   if (!postgres) { res.status(503).json({ error: 'تتطلب إدارة المحتوى PostgreSQL.' }); return; }
   next();
 });
 
 bulletins.get('/admin/bulletins/:id/images/:imageId', serveImage(true));
 
-bulletins.get('/admin/bulletins', respond(async (_req, res) => {
+bulletins.get('/admin/bulletins', respond(async (req: AuthenticatedRequest, res) => {
   const { docs } = await storage()!.get();
-  res.json({ entries: docs.map(doc => doc.data() as unknown as Bulletin).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) });
+  res.json({ entries: docs.map(doc => doc.data() as unknown as Bulletin).filter(entry => isPlatformAdmin(req.user!) || entry.createdByUid === req.user!.uid).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) });
 }));
 
 const save = respond(async (req: AuthenticatedRequest, res) => {
@@ -168,6 +190,11 @@ const save = respond(async (req: AuthenticatedRequest, res) => {
   const ref = storage()!.doc(req.params.id);
   const saved = await db.runTransaction(async tx => {
     const old = (await tx.get(ref)).data() as unknown as Bulletin | undefined;
+    if (!isPlatformAdmin(req.user!)) {
+      const profile = (await tx.get(db.collection('users').doc(req.user!.uid))).data();
+      if (!profile?.isActive || profile.canPublishBulletins !== true || (old && old.createdByUid !== req.user!.uid))
+        throw {status:403, message:'لا تملك صلاحية تعديل هذه المادة'};
+    }
     if (req.params.id && !old) throw { status: 404, message: 'المادة غير موجودة.' };
     if (old && old.revision !== revision) throw { status: 409, message: 'عدّل مستخدم آخر المادة. حدّث القائمة ثم أعد المحاولة.' };
     const existingImages = new Set([...(old?.draft.images ?? []), ...(old?.published?.images ?? [])].map(image => image.id));
@@ -176,7 +203,7 @@ const save = respond(async (req: AuthenticatedRequest, res) => {
     }
     const nextText = text ? { ...text, images: images?.map(({ id, alt }) => ({ id, alt })) ?? old?.draft.images ?? [] } : old!.draft;
     const now = new Date().toISOString();
-    const entry: Bulletin = { id: ref.id, revision: (old?.revision ?? 0) + 1, updatedAt: now, draft: nextText };
+    const entry: Bulletin = { ...(old ? (old.createdByUid ? {createdByUid:old.createdByUid} : {}) : {createdByUid:req.user!.uid}), id: ref.id, revision: (old?.revision ?? 0) + 1, updatedAt: now, draft: nextText };
     if (action === 'publish') {
       entry.published = {
         ...entry.draft, id: entry.id, revision: entry.revision, status: 'published',
