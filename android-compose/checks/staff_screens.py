@@ -88,10 +88,11 @@ def shot(name):
     (Path("staff-screens")/(name+".png")).write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
 
 adb("shell","settings","put","secure","show_ime_with_hard_keyboard","0")
-adb("shell","wm","size","1080x2400")
+adb("shell","wm","size","640x1280")
 adb("shell","wm","density","360")
 adb("shell","am","start","-n","org.abyan.correspondence.compose/.Standard")
 find("دخول الموظفين")
+assert adb("shell","wm","size").splitlines()[-1].endswith("640x1280")
 adb("shell","cmd","connectivity","airplane-mode","enable")
 adb("shell","svc","wifi","disable")
 tap(find("دخول الموظفين"))
@@ -165,7 +166,8 @@ for size, density in [("810x1440","360"), ("1800x2560","360")]:
     adb("shell","wm","size",size)
 
     time.sleep(2)
-    print(adb("shell","wm","size"))
+    actual=adb("shell","wm","size").splitlines()[-1].split()[-1]
+    assert actual==size,(size,actual)
     find("لا توجد سجلات.",scroll=1)
     shot("08-archive-"+size)
     print("PASS: filtered archive visible at",size,density)
