@@ -23,6 +23,10 @@ if "--prepare" in sys.argv:
         "/api/auth/me": {"user":{"uid":"fixture","officeId":"office","role":"clerk","displayName":"حساب العرض التجريبي"}},
         "/api/letters/example/read": {}, "/api/letters/example/followup": {"people":[]},
         "/api/letters": {"letters":[]},
+        "/api/case-archive": {"cases":[
+            {"title":"ملف ورقي تجريبي","template":"paper_intake","officeId":"office","confidentiality":"normal"},
+            {"title":"ملف إفادة تجريبي","template":"financial_opinion","officeId":"destination","confidentiality":"confidential"}
+        ]},
         "/api/inbox": {"total":1,"letters":[{"id":"example","title":"متابعة خطة الخدمات","referenceNumber":"DEMO-01","status":"sent"}]},
         "/api/letters/example": {"letter":{"id":"example","title":"متابعة خطة الخدمات","referenceNumber":"DEMO-01","status":"sent","body":"مراسلة تجريبية لعرض تفاصيل المستند على الهاتف."},"attachments":[]}
     }
@@ -36,8 +40,9 @@ if "--prepare" in sys.argv:
 def adb(*args):
     return subprocess.check_output(["adb",*args],text=True).strip()
 
-def find(text=None, cls=None):
+def find(text=None, cls=None, scroll=0):
     nodes = []
+    moves = 0
     until=time.monotonic()+45
     while time.monotonic()<until:
         try:
@@ -51,6 +56,9 @@ def find(text=None, cls=None):
             continue
         for n in nodes:
             if (text is None or n.get("text")==text) and (cls is None or n.get("class")==cls): return n
+        if scroll and moves < 7:
+            adb("shell","input","swipe","510","1490","510",str(1490-480*scroll),"650")
+            moves += 1
         time.sleep(1)
     print([n.get("text") for n in nodes if n.get("text")])
     shot("missing")
@@ -109,28 +117,41 @@ tap(find("تحرير مراسلة جديدة"))
 
 # Verify the editor itself, not just the navigation bar shared by every section.
 find("مراسلة عامة")
-find("مكتب الاستلام التجريبي")
+find("مكتب الاستلام التجريبي",scroll=1)
+adb("shell","input","swipe","510","990","510","1850","250")
+find("الموضوع",scroll=-1)
 tap(find(cls="android.widget.EditText"))
 enter_text("DemoSubject42")
-tap(find("مراسلة عامة"))
+tap(find("مراسلة عامة",scroll=1))
 tap(find("طلب إفادة مالية"))
-find("المكتب المستلم · مكتب المحافظ")
-find("DemoSubject42", cls="android.widget.EditText")
+find("المكتب المستلم · مكتب المحافظ",scroll=1)
+find("DemoSubject42", cls="android.widget.EditText",scroll=-1)
 shot("05-financial-opinion")
 
-tap(find("طلب إفادة مالية"))
+tap(find("طلب إفادة مالية",scroll=1))
 tap(find("مراسلة عامة"))
-find("مكتب الاستلام التجريبي")
-find("DemoSubject42", cls="android.widget.EditText")
-find("تسجيل وارد ورقي")
-find("تعميم عام")
+find("مكتب الاستلام التجريبي",scroll=1)
+find("DemoSubject42", cls="android.widget.EditText",scroll=-1)
+find("تسجيل وارد ورقي",scroll=1)
+find("تعميم عام",scroll=1)
 tap(find("الصادر"))
 find("جميع الحالات")
 find("لا توجد مراسلات مطابقة.")
 shot("06-outbox")
 tap(find("مراسلة جديدة"))
 find("مراسلة عامة")
-find("مكتب الاستلام التجريبي")
+find("مكتب الاستلام التجريبي",scroll=1)
 adb("shell","input","keyevent","4")
 find("حساب العرض التجريبي")
 print("PASS: synthetic staff login, inbox, detail, back, draft template and subject state, outbox, reopen editor")
+tap(find("أرشيف المعاملات الإلكترونية",scroll=1))
+find("عدد الملفات المؤرشفة · 2",scroll=1)
+tap(find("جميع الأنواع",scroll=-1))
+tap(find("وارد ورقي"))
+find("عدد الملفات المؤرشفة · 1",scroll=1)
+find("ملف ورقي تجريبي",scroll=1)
+tap(find("جميع الدرجات",scroll=-1))
+tap(find("سري"))
+find("لا توجد سجلات.",scroll=1)
+shot("07-archive-filters")
+print("PASS: archive filters by paper intake and confidentiality")
