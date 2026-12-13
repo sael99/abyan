@@ -3,6 +3,8 @@
  * تتحقق بدقة من معايير القبول الستة المحددة في المواصفات
  */
 
+import { publicCitizenTracking } from '../server/citizenLifecycle.js';
+import type { CitizenRequest } from '../shared/citizen.js';
 import { getAuditEventsForOffice } from '../server/audit.js';
 import {
   approveLetter,
@@ -312,6 +314,16 @@ async function runAllTests() {
     eduSearchResults.every(l => l.sourceOfficeId === 'education'),
     'نتائج البحث مقيدة حصراً بنطاق مكتب المستخدم'
   );
+
+  const complaint: CitizenRequest = {
+    kind: 'complaint', reference: '123456', subject: 'اختبار', details: 'متابعة تجريبية',
+    status: 'closed', stage: 'closed', assignedOfficeId: null, revision: 1,
+    createdAt: '2026-01-01T00:00:00Z', reply: 'رد تجريبي', closureReason: 'confirmed',
+  };
+  assert(publicCitizenTracking(complaint, 'اختبار').closureReason === 'confirmed',
+    'تظهر نتيجة تأكيد الحل للطلب المغلق');
+  const reopened = publicCitizenTracking({ ...complaint, status: 'processing', stage: 'direct' }, 'اختبار');
+  assert(!('closureReason' in reopened), 'لا تظهر نتيجة الإغلاق القديمة عند متابعة طلب أعيد فتحه');
 
   console.log('\n====================================================');
   console.log(`اكتملت جميع الاختبارات الآلية بنجاح: (${passedCount} اختبار ناجح، ${failedCount} فاشل)`);

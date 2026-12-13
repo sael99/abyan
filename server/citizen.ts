@@ -227,7 +227,7 @@ export function citizenRouter(registry: readonly Office[]): Router {
       const at=new Date().toISOString(),revision=r.revision+1,text=action==='reopen'?requiredText(req.body.text,2000,'سبب استمرار المشكلة'):'أكد المواطن حل المشكلة';
       const update:Partial<CitizenRequest>={revision,updatedAt:at,workflowVersion:2,timeline:[...(r.timeline??[]),{at,label:action==='confirm'?'أكد المواطن حل المشكلة وأُغلق الطلب':'أُعيد فتح الطلب بناء على اعتراض المواطن'}]};
       if(action==='confirm')Object.assign(update,{status:'closed',stage:'closed',closureReason:'confirmed',closedAt:at,...(req.body.rating?{citizenRating:req.body.rating}:{})});
-      else Object.assign(update,{status:'processing',stage:'direct',assignedOfficeId:null,officeName:'مكتب المحافظ',assigneeUid:'',backupUid:'',assigneeName:'',backupName:'',policyBasis:policy.basis??'trial',deadline:deadline(processingDaysFor(policy,r.kind,r.category)),confirmationDeadline:'',closedAt:'',warningAt:'',escalatedAt:'',reopenCount:(r.reopenCount??0)+1});
+      else Object.assign(update,{status:'processing',stage:'direct',assignedOfficeId:null,officeName:'مكتب المحافظ',assigneeUid:'',backupUid:'',assigneeName:'',backupName:'',policyBasis:policy.basis??'trial',deadline:deadline(processingDaysFor(policy,r.kind,r.category)),confirmationDeadline:'',closedAt:'',closureReason:null,warningAt:'',escalatedAt:'',reopenCount:(r.reopenCount??0)+1});
       tx.update(ref,update);tx.create(ref.collection('events').doc(String(revision)),{action,at,revision,actorId:'citizen',actorName:'مقدم الطلب',officeId:GOVERNOR,text});citizenNotification(tx,db,r,action+'-'+revision,GOVERNOR,action==='reopen'?'إعادة فتح طلب مواطن':'تأكيد حل طلب مواطن');return tracking({...r,...update});
     });res.json(result);
   }));
