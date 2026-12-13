@@ -89,7 +89,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install "$(find packages -name '*.apk' -print -quit)"
+            adb install downloads/abyan-compose-debug.apk
             python3 android-compose/checks/offline_smoke.py
 
   staff-screens:
