@@ -1,5 +1,8 @@
 name: Existing Compose APK smoke
 on:
+  push:
+    branches: [main]
+    paths: ['downloads/abyan-compose-debug.apk', 'test/mobile-web/compose_directory.py']
   workflow_dispatch:
     inputs:
       apk_run:
@@ -15,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: abyan-android
           run-id: ${{ inputs.apk_run }}
@@ -30,5 +34,6 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install "$(find packages -name '*-debug.apk' -print -quit)"
+            adb install "$(find ${{ github.event_name == 'push' && 'downloads' || 'packages' }} -name '*-debug.apk' -print -quit)"
+            python3 test/mobile-web/compose_directory.py
             python3 android-compose/checks/offline_smoke.py
