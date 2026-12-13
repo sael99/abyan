@@ -1,3 +1,4 @@
+import { getPrivateAttachmentStream } from './storage.js';
 import { canAdministerPlatform } from './platformAccess.js';
 import { canApprove } from './delegationService.js';
 import { caseTemplates, type CaseTemplate, type PaperIntake } from '../shared/cases.js';
@@ -137,11 +138,11 @@ export async function verifyLetterByReference(ref: string): Promise<{
         isValid: true,
         letter: {
           referenceNumber: letter.referenceNumber,
-          title: letter.title,
+          title: !letter.confidentiality || letter.confidentiality === 'normal' ? letter.title : 'موضوع محجوب',
           sourceOfficeId: letter.sourceOfficeId,
           status: letter.status,
           sentAt: letter.sentAt,
-          digitalSignature: letter.digitalSignature,
+          digitalSignature: letter.digitalSignature && (!letter.confidentiality || letter.confidentiality === 'normal') ? { signedByName: letter.digitalSignature.signedByName, signatureHash: letter.digitalSignature.signatureHash } : undefined,
           priority: letter.priority,
         },
       };
@@ -361,6 +362,9 @@ export async function updateDraftLetter(
     throw { status: 400, message: 'يجب أن يكون المكتب المستلم مختلفاً عن المكتب المصدر' };
   }
 
+  if (letter.paperIntake && payload.isCircular) {
+    throw { status: 400, message: 'لا يمكن تحويل القيد الورقي إلى تعميم' };
+  }
   if (letter.caseStep && (payload.destinationOfficeId !== letter.originalDestinationOfficeId || payload.isCircular)) {
     throw { status: 400, message: 'لا يمكن تغيير وجهة مراسلة المعاملة أو تحويلها إلى تعميم' };
   }
@@ -452,9 +456,26 @@ export async function returnLetterToDraft(
   return persistLetter(letter, caller, 'letter_returned', `إعادة المراسلة لمسودة مع ملاحظة المدير: ${cleanNote}`, previousUpdatedAt);
 }
 
-/**
- * اعتماد المراسلة رسمياً مع توليد التوقيع والختم الرقمي (pending -> approved)
- */
+// An internal digest detects changes before dispatch. It is not a digital signature.
+const digestVersion = 'SHA-256 / approval-v1';
+async function approvalDigest(letter: Letter, approver: string, at: string) {
+  const files = await getAttachmentsForLetter(letter.id, true);
+  const manifest = [];
+  for (const file of files.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
+    const data = await getPrivateAttachmentStream(file.storagePath, file.id);
+    if (!data) throw { status: 409, message: 'تعذر التحقق من مرفق المراسلة' };
+    const hash = crypto.createHash('sha256');
+    for await (const chunk of data.stream) hash.update(chunk);
+    manifest.push([file.id, file.fileName, file.fileType, hash.digest('hex')]);
+  }
+  const paper = letter.paperIntake;
+  const content = [digestVersion, letter.id, letter.referenceNumber, letter.title, letter.body,
+    letter.authorUid, letter.sourceOfficeId, letter.originalDestinationOfficeId,
+    Boolean(letter.isCircular), letter.priority, letter.confidentiality, letter.dueDate,
+    paper ? [paper.sender, paper.reference, paper.receivedOn] : null, approver, at, manifest];
+  return 'ABY-SIG-' + crypto.createHash('sha256').update(JSON.stringify(content)).digest('hex').toUpperCase();
+}
+
 export async function approveLetter(letterId: string, caller: AppUser): Promise<Letter> {
   const letter = await getLetterById(letterId, caller);
   if (!letter) {
@@ -497,23 +518,15 @@ export async function approveLetter(letterId: string, caller: AppUser): Promise<
 
   if (caller.role !== 'manager') managerTitle = 'مفوّض بالاعتماد عن المكتب المصدر';
 
-  // توليد رقم الشهادة الرقمية المعتمدة للمدير بناءً على بياناته المخزنة
-  const certSerial = `CERT-ABY-${crypto
+  // Stable internal identifier for the approval record.
+  const certSerial = `APPROVER-${crypto
     .createHash('sha256')
     .update(`${caller.uid}|${caller.email}|ABYAN-GOV`)
     .digest('hex')
     .substring(0, 10)
     .toUpperCase()}`;
 
-  // توليد البصمة المشفرة للتوقيع الرقمي (SHA-256) بربط محتوى الوثيقة بهوية المدير وتاريخ التوقيع
-  const payloadToSign = `${letter.referenceNumber}|${letter.title}|${letter.authorUid}|${caller.uid}|${caller.email}|${now}`;
-  const signatureHash = crypto
-    .createHash('sha256')
-    .update(payloadToSign)
-    .digest('hex')
-    .substring(0, 20)
-    .toUpperCase();
-
+  const signatureHash = await approvalDigest(letter, caller.uid, now);
   const previousUpdatedAt = letter.updatedAt;
   letter.status = 'approved';
   letter.approvedAt = now;
@@ -527,15 +540,15 @@ export async function approveLetter(letterId: string, caller: AppUser): Promise<
     signerTitle: managerTitle,
     officeId: caller.officeId,
     signedAt: now,
-    signatureHash: `ABY-SIG-${signatureHash}`,
+    signatureHash,
     certificateSerial: certSerial,
-    algorithm: 'SHA256-RSA-HMAC / National Electronic Signature Standard',
+    algorithm: digestVersion,
     ...(!letter.caseStep && !isCaseRequest(letter) ? { verificationUrl: `/?verify=${letter.referenceNumber}` } : {}),
   };
 
   if (letter.caseStep) return saveCaseLetter(letter, caller, 'letter_approved', 'اعتماد المراسلة');
 
-  return persistLetter(letter, caller, 'letter_approved', `اعتماد المراسلة ${letter.referenceNumber} وتوقيعها رقمياً برمز إثبات: ${letter.digitalSignature.signatureHash}`, previousUpdatedAt);
+  return persistLetter(letter, caller, 'letter_approved', `اعتماد المراسلة ${letter.referenceNumber} ببصمة سجل الاعتماد: ${letter.digitalSignature.signatureHash}`, previousUpdatedAt);
 }
 
 /**
@@ -559,6 +572,15 @@ export async function sendLetter(
     throw { status: 403, message: 'غير مصرح لك بإرسال المراسلات' };
   }
 
+  if (caller.role !== 'manager' && caller.uid !== letter.authorUid) {
+    throw { status: 403, message: 'الإرسال مقتصر على المؤلف أو مدير المكتب المصدر' };
+  }
+  if (letter.paperIntake && letter.isCircular) throw { status: 400, message: 'لا يمكن تعميم قيد ورقي' };
+  const approval = letter.digitalSignature;
+  if (letter.status === 'approved' && approval?.algorithm === digestVersion &&
+      approval.signatureHash !== await approvalDigest(letter, approval.signedByUid ?? "", approval.signedAt ?? "")) {
+    throw { status: 409, message: 'تغير محتوى المراسلة أو مرفقاتها بعد الاعتماد' };
+  }
   if (letter.caseStep || isCaseRequest(letter)) {
     const result = await sendCaseLetter(letterId, caller);
     if (result.newlySent) notifyRecipients(result.letter);
@@ -782,6 +804,8 @@ export async function listLetters(
     search?: string;
     priority?: string;
     limit?: number;
+    recipient?: string;
+    status?: string;
   }
 ): Promise<Letter[]> {
   const limitCount = params.limit || 100;
@@ -805,7 +829,7 @@ export async function listLetters(
         query = query.where('archivedOffices', 'array-contains', caller.officeId);
       }
 
-      const snap = await query.limit(limitCount * 2).get();
+      const snap = await query.get();
       if (!snap.empty) {
         results = snap.docs.map(d => d.data() as Letter);
       }
@@ -853,7 +877,13 @@ export async function listLetters(
 
   // تصفية الأولوية إن وُجدت
   if (params.priority && params.priority !== 'all') {
-    results = results.filter(l => l.priority === params.priority);
+    results = results.filter(l => (l.priority || 'normal') === params.priority);
+  }
+
+  if (params.status && params.status !== 'all') results = results.filter(l => l.status === params.status);
+  if (params.recipient && params.recipient !== 'all') {
+    results = results.filter(l => l.originalDestinationOfficeId === params.recipient ||
+      (l.isCircular && l.receivedOffices.includes(params.recipient!)));
   }
 
   // تصفية البحث النصي داخل النطاق المصرح
@@ -869,7 +899,7 @@ export async function listLetters(
   }
 
   // ترتيب زمني تنازلي
-  results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || a.id.localeCompare(b.id));
 
   return results.slice(0, limitCount);
 }

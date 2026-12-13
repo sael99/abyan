@@ -225,7 +225,8 @@ async function testWorkflow() {
       assert.equal(waiting.supplementRequest, 'أضف الموقع');
       await citizenPublic('supplement', { ...suggestion, text: 'زنجبار' }, 200);
       await citizenPublic('supplement', { ...suggestion, text: 'مكرر' }, 409);
-      await citizenAction(manager, suggestionPath, 'close', 3, 204, { text: 'الرد على المقترح' });
+      await citizenAction(manager, suggestionPath, 'close', 3, 409, { text: 'إغلاق مباشر' });
+      await citizenAction(manager, suggestionPath, 'proposal', 3, 204, { proposalState: 'rejected', text: 'الرد على المقترح' });
       assert.equal((await citizenPublic('track', suggestion, 200)).reply, 'الرد على المقترح');
       for (let i = 0; i < 6; i++) {
         await citizenPublic('submit', { kind: 'other' }, 400);
@@ -271,6 +272,8 @@ async function testWorkflow() {
     assert.equal(approvedOrdinary.status, 'approved');
     assert.equal(approvedOrdinary.returnNote, undefined);
     await request('finance.manager', route(ordinary.id), 404);
+    if (!withEmulators) await request('edu.clerk2', route(ordinary.id) + '/send', 403, 'POST');
+    assert.match(approvedOrdinary.digitalSignature.signatureHash, /^ABY-SIG-[A-F0-9]{64}$/);
     await request('edu.manager', route(ordinary.id) + '/send', 200, 'POST');
     assert.equal((await request('finance.manager', route(ordinary.id), 200)).letter.status, 'sent');
     const financeInbox = await request('finance.manager', '/letters?box=inbox', 200);
@@ -492,13 +495,36 @@ async function testWorkflow() {
       title: 'تسجيل وارد ورقي', body: 'أصل ورقي وارد.', destinationOfficeId: ocr ? 'health' : 'finance',
       paperIntake: { sender: 'جهة خارجية', reference: 'WR-2026-042', receivedOn: '2026-11-12' },
     });
+    await request('edu.clerk', route(paper.id), 400, 'PUT', {
+      destinationOfficeId: paper.originalDestinationOfficeId, title: 'قيد', body: 'اختبار', isCircular: true
+    });
+    const filtered = await request('edu.clerk','/letters?box=outbox&size=10&page=1&search=WR-2026-042&status=draft',200);
+    assert.equal(filtered.total,1);
+    assert.equal(filtered.letters[0].id,paper.id);
+    await request('edu.clerk','/letters?box=archive&size=0',400);
     await request('edu.clerk', route(paper.id) + '/submit', 400, 'POST');
     const scan = new FormData();
     const paperSearch = 'الْمُسْتَدَامَة';
     const scanBytes = scanFixtures ? new Uint8Array(scanFixtures.scannedPdf('التنمية المستدامة')) : '%PDF-1.4\nscan\n%%EOF';
     scan.append('file', new Blob([scanBytes], { type: 'application/pdf' }), 'scan.pdf');
-    await request('edu.clerk', route(paper.id) + '/attachments', 201, 'POST', scan);
+    const uploadedPaper = await request('edu.clerk', route(paper.id) + '/attachments', 201, 'POST', scan);
     await approve(paper.id, 'edu.clerk', 'edu.manager');
+    if (!withEmulators) {
+      const file = join(runtimeDir, '.runtime_storage', uploadedPaper.attachment.id + '.pdf');
+      const original = await readFile(file);
+      try {
+        await writeFile(file, Buffer.concat([original,Buffer.from('changed')]));
+        await request('edu.clerk', route(paper.id) + '/send', 409, 'POST');
+      } finally { await writeFile(file,original); }
+      const { localLettersMap } = await import('../server/lettersService.js');
+      const record = localLettersMap.get(paper.id)!;
+      const body = record.body;
+      try {
+        record.body += ' تعديل';
+        await request('edu.clerk', route(paper.id) + '/send', 409, 'POST');
+      } finally { record.body = body; }
+      console.log('PASS: changed attachment bytes and altered body both rejected before dispatch');
+    }
     await request('edu.clerk', route(paper.id) + '/send', 200, 'POST');
     const paperDetails = await request(ocr ? health : 'finance.manager', route(paper.id), 200);
     assert.equal(paperDetails.letter.paperIntake.reference, 'WR-2026-042');

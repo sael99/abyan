@@ -16,6 +16,14 @@ import org.json.JSONObject
 
 private const val maxLetterAttachments = 3
 
+internal val letterPriorities = mapOf("normal" to "عادية", "urgent" to "عاجلة", "top_urgent" to "عاجلة جدًا")
+internal val letterClassifications = mapOf("normal" to "عادي", "confidential" to "سري", "top_secret" to "سري للغاية")
+
+internal fun letterTime(value: String): String = runCatching {
+    java.time.Instant.parse(value).atZone(java.time.ZoneId.of("Asia/Aden"))
+        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", java.util.Locale.ROOT))
+}.getOrDefault(value)
+
 private fun caseStepLabel(step: String) = when (step) {
     "request" -> "الطلب الأصلي"
     "consultation" -> "طلب إفادة"
@@ -41,6 +49,9 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
     var dest by remember(id){mutableStateOf("")}
     var title by remember(id){mutableStateOf("")}
     var note by remember(id){mutableStateOf("")}
+    var urgency by remember(id) { mutableStateOf("normal") }
+    var classification by remember(id) { mutableStateOf("normal") }
+    var due by remember(id) { mutableStateOf("") }
     var command by remember(id){mutableStateOf("")}
     var reviewer by remember(id){mutableStateOf("")}
     var draftStep by remember(id) { mutableStateOf("") }
@@ -56,13 +67,18 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
     val chooseSupplement=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri ->
         if(uri!=null) try { supplement=CitizenApi.fileMeta(ctx.contentResolver,uri) } catch(e:Exception){failed(e)}
     }
-    LaunchedEffect(id){
+    LaunchedEffect(id, token){
         try {
             offices=staffRequest("/api/offices",token).optJSONArray("offices").records()
+        }catch(e:Exception){failed(e); if (e is StaffError && e.status == 401) return@LaunchedEffect}
+        try {
             staffRequest("$base/read",token,"POST",JSONObject())
             follow=staffRequest("$base/followup",token)
             who=follow?.optJSONObject("assignment")?.optString("uid").orEmpty()
-        }catch(e:Exception){failed(e)}
+        }catch(e:Exception){
+            // Office follow-up is optional on servers without PostgreSQL.
+            if (e !is StaffError || e.status != 404) failed(e)
+        }
     }
     val office=user.optString("officeId")
     val src=letter.optString("sourceOfficeId")
@@ -82,6 +98,11 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
         Text("المكتب المستلم · " + (names[destination] ?: destination))
     }
     Text("المكتب المصدر · "+(names[src]?:src))
+    val priority = letter.optString("priority", "normal")
+    val confidentiality = letter.optString("confidentiality", "normal")
+    Text("الأولوية · ${letterPriorities[priority] ?: priority}   |   السرية · ${letterClassifications[confidentiality] ?: confidentiality}")
+    letter.optString("dueDate").takeIf { it.isNotBlank() }?.let { Text("استحقاق الرد · $it") }
+    if (letter.optBoolean("isCircular") && status != "sent") Text("سيصل التعميم عند الإرسال إلى جميع الجهات المؤهلة.")
     val received=letter.optJSONArray("receivedOffices")
     val arrived=received!=null && (0 until received.length()).any{received.optString(it)==office}
     val archived=letter.optJSONArray("archivedOffices")
@@ -110,6 +131,10 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
             title = letter.optString("title")
             note = letter.optString("body")
             dest = destination
+            urgency = priority
+            classification = confidentiality
+            due = letter.optString("dueDate")
+            message = ""
         }) { Text("تعديل المسودة") }
         if (letter.optString("caseStep") != "final_reply") {
             Text("المرفقات · ${attachments.size} من $maxLetterAttachments · PDF أو PNG أو JPEG حتى 5 ميغابايت")
@@ -124,7 +149,12 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
             }
         }
     }
-    follow?.optJSONObject("assignment")?.let { Text("مكلّف بالمتابعة · " + it.optString("displayName")) }
+    follow?.let { value ->
+        value.optJSONObject("read")?.optString("firstReadAt")?.takeIf { it.isNotBlank() }?.let {
+            Text("أول اطلاع لك · " + letterTime(it))
+        }
+        Text("مكلّف بالمتابعة · " + (value.optJSONObject("assignment")?.optString("displayName") ?: "لم يُعيّن مسؤول بعد"))
+    }
     val people=follow?.optJSONArray("people").records()
     if(people.isNotEmpty() && !user.optBoolean("canDelegatePublishing") && (src == office || arrived)){
         StaffChoice("مسؤول المتابعة",who,listOf("" to "بدون تكليف")+people.map{it.getString("uid") to it.optString("displayName")}){who=it}
@@ -160,6 +190,12 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
         }
     }
     if (case != null) {
+        Text(when (case.optString("template")) {
+            "financial_opinion" -> "طلب إفادة مالية"
+            "plan_approval" -> "طلب اعتماد خطة"
+            "implementation_followup" -> "متابعة تنفيذ توجيه"
+            else -> "متابعة المعاملة"
+        }, style = MaterialTheme.typography.titleMedium)
         Text("المعاملة · " + case.optString("referenceNumber"), style = MaterialTheme.typography.titleMedium)
         Text(when (case.optString("status")) {
             "awaiting_governor" -> "بانتظار إجراء مكتب المحافظ"
@@ -168,7 +204,9 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
             "closed" -> "مغلقة"
             else -> case.optString("status")
         })
-        case.optString("deadline").takeIf { it.isNotBlank() }?.let { Text("المهلة · " + it.take(10)) }
+        case.optString("deadline").takeIf { it.isNotBlank() }?.let { Text("المهلة · " + letterTime(it)) }
+        case.optString("closedAt").takeIf { it.isNotBlank() }?.let { Text("أُغلقت في · " + letterTime(it)) }
+        case.optString("acknowledgedAt").takeIf { it.isNotBlank() }?.let { Text("أكد المكتب المرسل استلام الرد النهائي · " + letterTime(it)) }
     }
     case?.optJSONArray("letters").records().forEach{doc->
         val step = doc.optString("step")
@@ -191,7 +229,7 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
         busy=true
         scope.launch {try{staffRequest("$base/archive-governance",token,"POST",payload);reload()}catch(e:Exception){failed(e)}finally{busy=false}}
     }
-    if(author && status=="draft" && case?.optJSONArray("editableSelection")!=null){
+    if(author && status=="draft" && user.optString("role") != "reader" && case?.optJSONArray("editableSelection")!=null){
         OutlinedButton(onClick={candidates=case.optJSONArray("editableSelection").records();selected=attachments.map{it.getString("id")};command="case-attachments"}){Text("تعديل المرفقات المشاركة")}
     }
     case?.optJSONArray("draftOptions").records().forEach{option->
@@ -218,22 +256,37 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
         if (command == "respond" && supplement != null) TextButton(enabled = !busy, onClick = { supplement = null }) { Text("إزالة مرفق الاستكمال") }
         if(command=="respond") TextButton(enabled = !busy, onClick={chooseSupplement.launch(arrayOf("application/pdf","image/jpeg","image/png"))}){Text(supplement?.optString("name") ?: "إرفاق ملف الاستكمال")}
         if(message.isNotBlank()) Text(message)
-        if(command in setOf("case-draft","edit"))OutlinedTextField(title,{title=it},label={Text("الموضوع")})
-        if(command in setOf("case-draft","edit","return","request","respond"))OutlinedTextField(note,{note=it},label={Text("النص")})
+        if(command in setOf("case-draft","edit"))OutlinedTextField(title,{title=it},enabled=!busy,label={Text("الموضوع")},supportingText={Text("${title.length} / 180")})
+        if(command in setOf("case-draft","edit","return","request","respond"))OutlinedTextField(note,{note=it},enabled=!busy,minLines=3,label={Text(when(command) {
+            "request" -> "البيانات المطلوب استكمالها"
+            "respond" -> "بيانات الاستكمال"
+            "return" -> "سبب إعادة المسودة"
+            else -> "النص"
+        })})
+        val validDue = due.isBlank() || (due.trim().matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) &&
+            runCatching { java.time.LocalDate.parse(due.trim()) }.isSuccess)
+        if (command == "edit") {
+            StaffChoice("الأولوية", urgency, letterPriorities.toList()) { urgency = it }
+            StaffChoice("درجة السرية والتصنيف", classification, letterClassifications.toList()) { classification = it }
+            OutlinedTextField(due, {due=it}, enabled=!busy, singleLine=true, isError=!validDue,
+                label={Text("تاريخ استحقاق الرد (YYYY-MM-DD)")})
+            if (letter.optJSONObject("paperIntake") != null) Text("يبقى الوارد الورقي موجهًا إلى مكتب محدد عند التعديل.")
+        }
         val editTargets = activeOffices.filterKeys { it != office && it != "governor_finance" }
         val canChangeDestination = command == "edit" && !isCase && !letter.optBoolean("isCircular")
         if (canChangeDestination) StaffChoice("المكتب المستلم", dest, editTargets.toList()) { dest = it }
         val valid = when (command) {
             "request", "respond" -> note.trim().length in 1..3000
             "case-draft", "edit" -> title.trim().length in 1..180 && note.trim().length in 1..12000 &&
-                (!canChangeDestination || dest in editTargets)
+                (!canChangeDestination || dest in editTargets) && (command != "edit" || validDue)
             "return" -> note.isNotBlank()
             else -> true
         }
         if (!valid) Text(when (command) {
             "request", "respond" -> "أدخل نص الاستكمال من 1 إلى 3000 حرف."
             "return" -> "أدخل سبب إعادة المسودة."
-            else -> if (canChangeDestination && dest !in editTargets) "اختر مكتبًا مستلمًا نشطًا."
+            else -> if (command == "edit" && !validDue) "أدخل تاريخًا صالحًا بصيغة YYYY-MM-DD أو اترك الحقل فارغًا."
+                else if (canChangeDestination && dest !in editTargets) "اختر مكتبًا مستلمًا نشطًا."
                 else "الموضوع مطلوب حتى 180 حرفًا والنص حتى 12000 حرف."
         })
         Button(enabled = !busy && valid, onClick={
@@ -241,7 +294,9 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
             scope.launch{try{
                 val body=when(command){
                     "request","respond","acknowledge"->JSONObject().put("action",command).put("message",note)
-                    "edit"->JSONObject().put("title",title).put("body",note).put("destinationOfficeId", dest).put("isCircular", letter.optBoolean("isCircular"))
+                    "edit"->JSONObject().put("title",title.trim()).put("body",note.trim()).put("destinationOfficeId", dest)
+                        .put("isCircular", letter.optBoolean("isCircular") && letter.optJSONObject("paperIntake") == null)
+                        .put("priority",urgency).put("confidentiality",classification).put("dueDate",due.trim())
                     "assignment"->JSONObject().put("uid",who)
                     "forward"->JSONObject().put("targetOfficeId",dest)
                     "return"->JSONObject().put("note",note)
@@ -259,7 +314,14 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
                     }finally{http.disconnect()}
                 } else if (command == "delete-attachment") staffRequest(route, token, "DELETE")
                 else staffRequest(route,token,if(command in setOf("edit","assignment","case-attachments"))"PUT" else "POST",body)
-                if(command=="case-draft")open(result.getJSONObject("letter").getString("id")) else reload()
+                when (command) {
+                    "case-draft" -> open(result.getJSONObject("letter").getString("id"))
+                    "assignment" -> {
+                        follow = JSONObject(follow.toString()).put("assignment", result.optJSONObject("assignment"))
+                        message = if (who.isBlank()) "أُلغي التكليف." else "تم حفظ التكليف."
+                    }
+                    else -> reload()
+                }
                 command=""
             }catch(e:Exception){failed(e)}finally{busy=false}}
         }){Text("تأكيد")}

@@ -1,12 +1,7 @@
 package org.abyan.correspondence
 
-import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.messaging.FirebaseMessaging
@@ -18,9 +13,13 @@ import java.util.concurrent.TimeUnit
 object DevicePush {
     const val available = true
     fun configure(c:Context) {
+        val app = c.applicationContext
+        val messaging = FirebaseMessaging.getInstance()
+        val optedIn = allowed(app)
+        if (messaging.isAutoInitEnabled != optedIn) messaging.isAutoInitEnabled = optedIn
         val config = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance()
-        LauncherIcon.apply(c, config)
-        config.fetchAndActivate().addOnSuccessListener { LauncherIcon.apply(c, config) }
+        LauncherIcon.apply(app, config)
+        config.fetchAndActivate().addOnSuccessListener { LauncherIcon.apply(app, config) }
     }
     private val serial=Executors.newSingleThreadExecutor()
     fun prefs(c:Context)=c.getSharedPreferences("device-push",Context.MODE_PRIVATE)
@@ -40,7 +39,9 @@ object DevicePush {
     }
     fun syncPublic(c:Context){
         if(!allowed(c))return
-        val token=Tasks.await(FirebaseMessaging.getInstance().token,20,TimeUnit.SECONDS)
+        val messaging = FirebaseMessaging.getInstance()
+        if (!messaging.isAutoInitEnabled) messaging.isAutoInitEnabled = true
+        val token=Tasks.await(messaging.token,20,TimeUnit.SECONDS)
         register("public",token,"",JSONObject(),false)
     }
     fun enqueue(c:Context){
@@ -51,10 +52,14 @@ object DevicePush {
         if(channel !in setOf("staff","operations","citizen"))return
         val prefs=prefs(c)
         val key=if(channel=="citizen")"citizen:"+details.optString("reference") else channel
-        if(logout)prefs.edit().remove(key).commit()
+        if(logout){
+            // A user who never subscribed must not request an FCM token on logout.
+            if (!prefs.contains(key)) return
+            prefs.edit().remove(key).apply()
+        }
         if(!logout&&!allowed(c))return
         val binding=if(logout)"" else prefs.getString(key,null)?:UUID.randomUUID().toString()
-        if(!logout)prefs.edit().putString(key,binding).commit()
+        if(!logout)prefs.edit().putString(key,binding).apply()
         serial.execute{
             try{
                 val token=Tasks.await(FirebaseMessaging.getInstance().token,20,TimeUnit.SECONDS)

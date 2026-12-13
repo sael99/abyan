@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,11 +67,11 @@ import kotlinx.coroutines.launch
             }
         }
     }
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var page by remember { mutableIntStateOf(0) }
-    var count by remember { mutableIntStateOf(1) }
-    var error by remember { mutableStateOf("") }
-    LaunchedEffect(page){
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    var page by remember(path) { mutableIntStateOf(0) }
+    var count by remember(path) { mutableIntStateOf(1) }
+    var error by remember(path) { mutableStateOf("") }
+    LaunchedEffect(path, page, token){
         bitmap=null
         error=""
         try{
@@ -104,10 +106,15 @@ import kotlinx.coroutines.launch
             bitmap=preview.first;count=preview.second
         }catch(e:CancellationException){throw e}catch(e:Exception){error="تعذرت معاينة هذا الملف."}
     }
-    AlertDialog(onDismissRequest={if(!saving)open=false},title={Text(name)},text={Column{
+    AlertDialog(onDismissRequest={if(!saving)open=false},title={Text(name, maxLines=2)},text={Column(Modifier.verticalScroll(rememberScrollState())){
+        item.optLong("fileSize").takeIf { it > 0 }?.let { Text(android.text.format.Formatter.formatFileSize(context, it)) }
+        if (count > 1) Text("الصفحة ${page + 1} من $count")
         bitmap?.let{Image(it.asImageBitmap(),name,Modifier.fillMaxWidth().heightIn(max=450.dp))}
         if(bitmap==null && error.isBlank())CircularProgressIndicator()
-        if(error.isNotBlank())Text(error)
+        if(error.isNotBlank()){
+            Text(error)
+            if (page > 0) TextButton(onClick={page=0}){Text("العودة إلى أول صفحة")}
+        }
         if(result.isNotBlank()) Text(result)
         if(count>1)Row{TextButton(enabled=page>0,onClick={page--}){Text("السابق")};TextButton(enabled=page+1<count,onClick={page++}){Text("التالي")}}
     }}, confirmButton = {

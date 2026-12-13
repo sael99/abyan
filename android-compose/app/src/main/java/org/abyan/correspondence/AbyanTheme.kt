@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.dp
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal const val ORIGIN = "https://188.245.14.17"
+internal const val ORIGIN = BuildConfig.API_ORIGIN
 internal fun connection(path: String): HttpURLConnection =
     (URL(ORIGIN + path).openConnection() as HttpURLConnection).apply {
         connectTimeout = 10000

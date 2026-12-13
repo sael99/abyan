@@ -369,7 +369,7 @@ export const NewLetterPage: React.FC<NewLetterPageProps> = ({
         {/* التذييل والأزرار */}
         <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
           <div className="text-[11px] text-slate-500">
-            * بعد حفظ المسودة، ستتمكن من إرفاق الوثائق (PDF، صور) وإحالتها لاعتماد المدير وتوقيعها رقمياً.
+            * بعد حفظ المسودة، ستتمكن من إرفاق الوثائق (PDF، صور) وإحالتها لاعتماد المدير وتوثيق اعتمادها في السجل.
           </div>
 
           <div className="flex items-center gap-3">

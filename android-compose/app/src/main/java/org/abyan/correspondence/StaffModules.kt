@@ -35,8 +35,10 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     if (user.optBoolean("canDelegatePublishing") || user.optBoolean("canPublishBulletins")) put("bulletins","الأخبار والإعلانات")
     if(user.optBoolean("canManageAccounts") || user.optString("role") in setOf("manager","clerk")) put("citizenGovernance","سياسة طلبات المواطنين والرقابة")
     put("notifications","التنبيهات")
-    if(user.optString("role")=="manager") put("delegation","تفويض الاعتماد")
-    if(user.optString("role")=="manager" && user.optString("officeId")=="governor_office") put("retention","مدد الاحتفاظ")
+    if(user.optString("role")=="manager" && !user.optBoolean("canDelegatePublishing")){
+        put("delegation","تفويض الاعتماد")
+        if(user.optString("officeId")=="governor_office") put("retention","مدد الاحتفاظ")
+    }
     put("cases","أرشيف المعاملات الإلكترونية")
     put("analytics","المؤشرات والتقارير")
     if(user.optString("role")=="manager"||user.optBoolean("canManageAccounts")) put("audit","سجل التدقيق")
@@ -49,7 +51,8 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
 }
 
 @Composable internal fun StaffModule(section:String,token:String,user:JSONObject,open:(String)->Unit,expired:()->Unit){
-    var data by remember(section){mutableStateOf<JSONObject?>(null)}
+    var data by remember(section,token){mutableStateOf<JSONObject?>(null)}
+    var loading by remember(section,token){mutableStateOf(false)}
     var offices by remember(section){mutableStateOf(emptyList<JSONObject>())}
     var version by remember(section){mutableIntStateOf(0)}
     var error by remember(section){mutableStateOf("")}
@@ -86,6 +89,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     fun failed(e:Exception){if(e is CancellationException)throw e;if(e is StaffError&&e.status==401)expired() else error=staffMessage(e)}
     LaunchedEffect(section,version,path,token){
         error=""
+        loading=true
         if(section=="citizen") data=null
         try{
             val response=staffRequest(path,token)
@@ -95,7 +99,10 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                 else->emptyList()
             }
             data=response
-        }catch(e:Exception){failed(e)}
+        }catch(e:Exception){
+            if(e is StaffError && e.status in listOf(401,403)) data=null
+            failed(e)
+        }finally{loading=false}
     }
     fun save(url:String,method:String,body:JSONObject){
         if(busy)return
@@ -110,7 +117,11 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(StaffSections(user)[section].orEmpty(),style=MaterialTheme.typography.headlineSmall)
-        if(error.isNotBlank()){Text(error);TextButton(onClick={version++}){Text("تحديث")}}
+        if(error.isNotBlank()){
+            Text(error)
+            if(data!=null && section in setOf("work","analytics","audit","cases")) Text("تُعرض آخر بيانات متاحة. لم ينجح التحديث.")
+            TextButton(enabled=!loading,onClick={version++}){Text("إعادة المحاولة")}
+        }
         if(notice.isNotEmpty())Text(notice)
         if(data==null && error.isBlank()) CircularProgressIndicator()
         if(section=="citizen" && citizenRef.isEmpty()){
@@ -118,22 +129,32 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
             StaffChoice("الحالة",status,listOf("" to "كل الحالات")+requestStatuses.toList()){status=it;after=""}
             if(after.isNotEmpty()) TextButton(onClick={after=""}){Text("الصفحة الأولى")}
         }
-        if(section=="analytics" || section=="audit") TextButton(onClick={version++}){Text("تحديث")}
+        if(section in setOf("analytics","audit","work") && error.isBlank()){
+            TextButton(enabled=!loading,onClick={version++}){Text(if(section=="audit") "تحديث السجل" else "تحديث")}
+            if(loading && data!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         if(section=="work"){
-            LaunchedEffect(version){kotlinx.coroutines.delay(30_000);version++}
+            LaunchedEffect(version,loading){if(!loading){kotlinx.coroutines.delay(30_000);version++}}
+            if("delegation" in StaffSections(user)) InlineStaffPolicy("delegation",token,expired){version++}
             TextButton(onClick={showService=!showService}){Text("بطاقة خدمة طلب الإفادة المالية")}
             if(showService) Text("مالك الخدمة مكتب المحافظ. مدة كل مرحلة ثلاثة أيام ويُرفع التأخير إلى مدير المكتب المسؤول.\nمكتب الصحة · إعداد الطلب وإرساله · مدير الصحة\nمكتب المحافظ · طلب الإفادة · مدير مكتب المحافظ\nالمالية الداخلية لمكتب المحافظ · إعداد الإفادة · مدير المالية الداخلية\nمكتب المحافظ · إرسال الرد وإغلاق المعاملة · مدير مكتب المحافظ")
         }
         if(section=="cases"){
-            OutlinedTextField(archiveQuery,{archiveQuery=it},label={Text("بحث في أرشيف المعاملات")})
-            TextButton(onClick={appliedQuery=archiveQuery.trim();version++}){Text("بحث")}
+            if("retention" in StaffSections(user)) InlineStaffPolicy("retention",token,expired){version++}
+            OutlinedTextField(archiveQuery,{archiveQuery=it.take(200)},label={Text("بحث في أرشيف المعاملات")})
+            LaunchedEffect(archiveQuery){
+                kotlinx.coroutines.delay(250)
+                appliedQuery=archiveQuery.trim()
+            }
+            TextButton(onClick={if(appliedQuery==archiveQuery.trim()) version++ else appliedQuery=archiveQuery.trim()}){Text("بحث")}
+            if(loading && data!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         val result=data
-        LaunchedEffect(section,result){
-            if(section=="cases" && result?.optBoolean("ocrPending")==true){kotlinx.coroutines.delay(5000);version++}
+        LaunchedEffect(section,result,loading,error){
+            if(section=="cases" && !loading && error.isBlank() && result?.optBoolean("ocrPending")==true){kotlinx.coroutines.delay(5000);version++}
         }
         if(section=="cases" && result?.optBoolean("ocrPending")==true)Text("جارٍ فهرسة النص من بعض المرفقات")
-        if(section=="cases" && (result?.optInt("ocrFailed") ?: 0)>0)Text("تعذرت قراءة بعض المرفقات آليًا")
+        if(section=="cases" && (result?.optInt("ocrFailed") ?: 0)>0)Text("تعذرت قراءة النص آليًا من ${result?.optInt("ocrFailed")} مرفق")
         if(result!=null) when(section){
             "delegation","retention" -> key(section,version){PolicyForm(section,result,busy){save(path,"PUT",it)}}
             "notifications" -> if(citizenRef.isNotBlank()) StaffCitizen(token,user,citizenRef,{citizenRef="";version++},expired) else {
@@ -152,22 +173,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                 }
             }
             "homepage","directory","bulletins" -> key(section,version){StaffContent(token,section,result,offices,busy){url,method,body->save(url,method,body)}}
-            "analytics"->{
-                val a=result.getJSONObject("analytics")
-                mapOf("totalLetters" to "إجمالي المراسلات","inboxCount" to "الوارد","outboxCount" to "الصادر","archivedCount" to "المؤرشف","urgentCount" to "العاجل").forEach{(key,label)-> Text("$label · "+a.optInt(key))}
-                if(!a.isNull("completedRate")) Text("نسبة الإنجاز · "+a.optString("completedRate")+"٪")
-                val labels=mapOf("draft" to "مسودة قيد الإعداد","pending" to "قيد الاعتماد من المدير","approved" to "معتمدة جاهزة للإرسال","sent" to "مرسلة رسمياً ومستلمة")
-                a.optJSONArray("statusBreakdown").records().forEach{entry->
-                    val count=entry.optInt("count")
-                    val percentage=Math.round(count*100.0/a.optInt("totalLetters").coerceAtLeast(1))
-                    Text((labels[entry.optString("status")]?:entry.optString("status"))+" · $count ($percentage٪)")
-                }
-                a.optJSONArray("officeBreakdown").records().forEach{entry->
-                    val id=entry.optString("officeId")
-                    val name=offices.find{it.optString("id")==id}?.optString("nameAr")?:entry.presentText("name").ifBlank{id}
-                    Text(name+" · "+entry.optInt("count"))
-                }
-            }
+            "analytics" -> StaffAnalytics(result,offices,user)
             "work","cases","citizen","audit"->if(section=="citizen" && citizenRef.isNotEmpty()){
                 StaffCitizen(token,user,citizenRef,{citizenRef="";version++},expired)
             }else{
@@ -187,16 +193,20 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                     }
                     else -> allRows
                 }
-                if(rows.isEmpty())Text("لا توجد سجلات.")
+                if(section=="audit" && rows.isNotEmpty()) Text("آخر الأحداث · ${rows.size} · بتوقيت عدن")
+                if(section=="cases"){
+                    val measured=rows.count{it.optJSONArray("stages").records().isNotEmpty()}
+                    if(measured>0) Text("عدد المعاملات المقاسة · $measured")
+                }
+                if(rows.isEmpty())Text(when(section){
+                    "audit" -> "لا توجد أحداث مسجلة بعد"
+                    "work" -> "لا توجد أعمال مطلوبة في هذا العرض."
+                    "cases" -> "لا توجد معاملات مغلقة تطابق البحث."
+                    else -> "لا توجد سجلات."
+                })
                 rows.forEach{row->GlassPanel{Column{
                     when(section){
-                        "audit"->{
-                            val role=when(row.optString("performedByRole")){"manager"->"مدير المكتب";"clerk"->"موظف مراسلات";"reader"->"مطّلع ومفتش";else->""}
-                            Text(row.presentText("action")+" · "+row.presentText("letterReference"))
-                            Text(row.presentText("details"))
-                            Text(row.presentText("performedByName")+" · "+role)
-                            Text(row.presentText("timestamp"))
-                        }
+                        "audit" -> key(row.optString("id")){StaffAuditEvent(row)}
                         "work"->TextButton(onClick={open(row.getString("letterId"))}){Column{
                             Text(row.optString("title")+" · "+row.optString("referenceNumber"))
                             when(row.presentText("reviewerOffice")){
@@ -209,17 +219,27 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
                             }
                             Text(listOfNotNull(workActions[row.optString("action")],row.presentText("assignee").ifBlank{null},if(row.optBoolean("monitorOnly"))"للمتابعة" else null).joinToString(" · "))
                             row.presentText("blockedReason").takeIf{it.isNotBlank()}?.let{Text(it)}
-                            row.presentText("escalatedAt").takeIf{it.isNotBlank()}?.let{Text("صُعّد للمدير في "+it)}
+                            row.presentText("escalatedAt").takeIf{it.isNotBlank()}?.let{Text("صُعّد للمدير في "+adenEventTime(it))}
                             row.deadlineInstant()?.let{
                                 val label=if(it.isBefore(now)) "متأخر" else if(it.isBefore(now.plusSeconds(86400))) "قريب الاستحقاق" else "الاستحقاق"
-                                Text(label+" · "+it.atZone(java.time.ZoneId.of("Asia/Aden")).toLocalDate())
+                                Text(label+" · "+adenEventTime(it.toString()),color=if(it.isBefore(now)) MaterialTheme.colorScheme.error else Accent)
                             }
                         }}
-                        "cases"->{Text(row.optString("title"));row.optJSONObject("ocrMatch")?.let{Text(it.optString("fileName")+" · "+it.optString("snippet"))};row.optJSONArray("documents").records().forEach{doc->TextButton(enabled=!busy,onClick={scope.launch{try{val id=doc.getString("id");staffRequest("/api/letters/"+part(id)+"/archive-view",token,"POST",JSONObject());open(id)}catch(e:Exception){failed(e)}}}){Text(doc.optString("title"))}}}
+                        "cases" -> ArchiveEntry(row,offices,busy || loading || archiveQuery.trim()!=appliedQuery){id->
+                            if(!busy){
+                                busy=true
+                                scope.launch{
+                                    try{
+                                        staffRequest("/api/letters/"+part(id)+"/archive-view",token,"POST",JSONObject())
+                                        open(id)
+                                    }catch(e:Exception){failed(e)}finally{busy=false}
+                                }
+                            }
+                        }
                         else->TextButton(onClick={citizenRef=row.getString("reference")}){Column{
                             val state=row.optString("status")
                             if(row.presentText("escalatedAt").isNotBlank() && state !in setOf("closed","answered")) Text("متأخر — مصعّد للمتابعة")
-                            Text((if(row.optBoolean("sensitive")) "مقيّد · " else "")+row.optString("reference")+" · "+row.optString("subject"))
+                            Text((if(row.optBoolean("sensitive")) "🔒 مقيّد · " else "")+row.optString("reference")+" · "+row.optString("subject"))
                             Text(listOfNotNull(requestKinds[row.optString("kind")],requestStatuses[state],row.presentText("createdAt").take(10).ifBlank{null}).joinToString(" · "))
                         }}
                     }

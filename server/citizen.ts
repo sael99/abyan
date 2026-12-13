@@ -282,7 +282,7 @@ export function citizenRouter(registry: readonly Office[]): Router {
   }));
   router.get('/requests/:reference/assignees',endpoint(async(req,res)=>{
     const r=(await requests().doc(req.params.reference).get()).data() as StoredRequest;assertVisible(r,req);
-    const office=r.proposalTask?.officeId??r.assignedOfficeId??GOVERNOR;
+    const office=r.assignedOfficeId??GOVERNOR;
     const users=await citizenDatabase().collection('users').get();
     res.json({users:users.docs.map(d=>({uid:d.id,...d.data()})).filter((u:any)=>u.isActive===true&&['manager','clerk'].includes(u.role)&&(r.sensitive?canReadCitizen(r,u,(req as CitizenAuthRequest).citizenReviewers??[]):u.officeId===office)).map((u:any)=>({uid:u.uid,displayName:u.displayName}))});
   }));

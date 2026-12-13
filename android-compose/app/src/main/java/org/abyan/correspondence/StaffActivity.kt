@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -19,6 +20,8 @@ import androidx.compose.ui.Modifier
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -228,19 +231,24 @@ class StaffActivity : ComponentActivity() {
         var section by remember { mutableStateOf("home") }
         var letter by remember { mutableStateOf(pendingLetter) }
         LaunchedEffect(pendingLetter){pendingLetter?.let{letter=it}}
-        var priority by remember { mutableStateOf("") }
-        var source by remember { mutableStateOf("") }
+        var priority by remember(section) { mutableStateOf("") }
+        var source by remember(section) { mutableStateOf("") }
         var officeNames by remember { mutableStateOf(emptyList<Pair<String,String>>()) }
-        var filters by remember { mutableStateOf(false) }
+        var filters by remember(section) { mutableStateOf(false) }
         var profile by remember { mutableStateOf<JSONObject?>(null) }
         var data by remember { mutableStateOf<JSONObject?>(null) }
         var error by remember { mutableStateOf("") }
-        var query by remember { mutableStateOf("") }
-        var search by remember { mutableStateOf("") }
+        var query by remember(section) { mutableStateOf("") }
+        var search by remember(section) { mutableStateOf("") }
         var pageSize by remember { mutableIntStateOf(25) }
         var recipient by remember(section) { mutableStateOf("") }
         var statusFilter by remember(section) { mutableStateOf("") }
-        var page by remember { mutableIntStateOf(1) }
+        var page by remember(section) { mutableIntStateOf(1) }
+        var restore by remember(section, letter) { mutableStateOf<JSONObject?>(null) }
+        var notice by remember(section, letter, search, page) { mutableStateOf("") }
+        val listState = key(section, page, pageSize, search, statusFilter, recipient, source, priority) {
+            rememberLazyListState()
+        }
         var refresh by remember { mutableIntStateOf(0) }
         var input by remember(section,letter) { mutableStateOf("") }
         var confirmation by remember(section,letter) { mutableStateOf("") }
@@ -251,7 +259,7 @@ class StaffActivity : ComponentActivity() {
         fun handle(e:Exception){ if(e is CancellationException)throw e; if(e is StaffError && e.status==401)signOut() else error=staffMessage(e) }
         fun back(){ if(letter!=null){letter=null;pendingLetter=null} else section="home" }
         BackHandler(enabled=busy || ((letter!=null || section!="home") && profile?.optBoolean("mustChangePassword")!=true)){if (!busy) back()}
-        LaunchedEffect(section,letter,refresh,search,page,pageSize,priority,source){
+        LaunchedEffect(section,letter,refresh,search,page,pageSize,priority,source,recipient,statusFilter){
             data=null;error=""
             try {
                 val me=staffRequest("/api/auth/me",token).getJSONObject("user")
@@ -274,8 +282,16 @@ class StaffActivity : ComponentActivity() {
                         if (it.optJSONObject("letter")?.optString("id") != id)
                             throw StaffError(502, "تعذّر تحميل المراسلة المطلوبة. أعد المحاولة.")
                     }
-                    section=="inbox" -> staffRequest("/api/inbox?page=$page&size=$pageSize&search="+part(search)+"&priority="+part(priority)+"&source="+part(source),token)
-                    section in boxes -> staffRequest("/api/letters?box=$section&search="+part(search),token)
+                    section=="inbox" -> try {
+                        staffRequest("/api/inbox?page=$page&size=$pageSize&search="+part(search)+"&priority="+part(priority)+"&source="+part(source),token)
+                    } catch (e: StaffError) {
+                        if (e.status != 404 && (e.status != 503 || e.message != "هذه الخدمة تتطلب قاعدة PostgreSQL.")) throw e
+                        staffRequest("/api/letters?box=inbox&search="+part(search),token).put("basicInbox",true)
+                    }
+                    section in boxes -> {
+                        val criteria = "&recipient=" + part(recipient) + "&status=" + part(statusFilter) + "&priority=" + part(priority)
+                        staffRequest("/api/letters?box=$section&page=$page&size=$pageSize&search="+part(search)+criteria,token)
+                    }
                     else -> JSONObject()
                 }
             }catch(e:Exception){handle(e)}
@@ -325,13 +341,14 @@ class StaffActivity : ComponentActivity() {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(item.optString("title"),style=MaterialTheme.typography.headlineSmall)
                 Text(item.optString("referenceNumber"))
+                LetterClassification(item)
                 Text(item.optString("body"))
                 val status=item.optString("status")
                 Text(statuses[status]?:status)
                 val me=profile!!
                 val own=item.optString("authorUid")==me.optString("uid")
                 val source=item.optString("sourceOfficeId")==me.optString("officeId")
-                if (item.optBoolean("isCircular")) Text("تعميم عام")
+                LetterHistory(item, remember(officeNames) { officeNames.toMap() })
                 val paperIntake = item.optJSONObject("paperIntake")
                 val needsScan = paperIntake != null && data?.optJSONArray("attachments").records().isEmpty()
                 paperIntake?.let {
@@ -344,7 +361,8 @@ class StaffActivity : ComponentActivity() {
                 val actions=buildList {
                     if(status=="draft" && own && !needsScan)add("submit" to "إحالة للاعتماد")
                     if(status=="pending" && source && me.optBoolean("canApprove"))add("approve" to "اعتماد المراسلة")
-                    if(status=="approved" && source && (own||me.optString("role")=="manager"))add("send" to "إرسال المراسلة")
+                    if(status=="approved" && source && (me.optString("role")=="manager" ||
+                        (own && me.optString("role")=="clerk")))add("send" to "إرسال المراسلة")
                 }
                 actions.forEach{(key,label)->OutlinedButton(enabled=!busy,onClick={action=key}){Text(label)}}
                 if(action.isNotEmpty())AlertDialog(onDismissRequest={action=""},title={Text(actions.find{it.first==action}?.second.orEmpty())},text={Text("تأكيد الإجراء على هذه المراسلة؟")},confirmButton={TextButton(onClick={val key=action;action="";mutate("/api/letters/"+part(item.getString("id"))+"/"+key,"POST",JSONObject()){refresh++}}){Text("تأكيد")}},dismissButton={TextButton(onClick={action=""}){Text("إلغاء")}})
@@ -356,49 +374,93 @@ class StaffActivity : ComponentActivity() {
             CitizenGovernance(token,profile!!)
         }else if(section in StaffSections(profile!!)){ StaffModule(section,token,profile!!,{letter=it},{signOut()}) }else if(section in boxes){
             val officeMap = remember(officeNames) { officeNames.toMap() }
-            val letters = remember(data,section,statusFilter,recipient) {
-                data?.optJSONArray("letters").records().filter {
-                    section!="outbox" || ((statusFilter.isEmpty() || it.optString("status")==statusFilter) &&
-                        (recipient.isEmpty() || it.optString("originalDestinationOfficeId")==recipient))
+            val payload = requireNotNull(data)
+            val serverPaged = payload.has("total") && !payload.isNull("total")
+            val matching = remember(payload,section,statusFilter,recipient,priority) {
+                val rows = payload.optJSONArray("letters").records().filter { it.letterField("id").isNotEmpty() }
+                // Older servers only return the letters array.
+                if (serverPaged || section == "inbox") rows else rows.filter {
+                    (priority.isEmpty() || it.letterField("priority").ifBlank { "normal" } == priority) &&
+                    (statusFilter.isEmpty() || it.letterField("status") == statusFilter) &&
+                        (recipient.isEmpty() || it.letterField("originalDestinationOfficeId") == recipient ||
+                            (it.optBoolean("isCircular") && recipient in it.officeIds("receivedOffices")))
                 }
             }
-            LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            val total = if (serverPaged) payload.optInt("total").coerceAtLeast(0) else matching.size
+            val pages = 1 + (total - 1).coerceAtLeast(0) / pageSize
+            LaunchedEffect(payload, pages) { if (page > pages) page = pages }
+            val letters = if (serverPaged) matching else matching.drop((page - 1) * pageSize).take(pageSize)
+            val myOffice = profile!!.optString("officeId")
+            val canRestore = section == "archive" && profile!!.optString("role") in setOf("manager","clerk")
+            restore?.let { row ->
+                AlertDialog(onDismissRequest = { restore = null }, title = { Text("استعادة إلى الصندوق النشط") },
+                    text = { Text(row.letterField("title") + "\n" + row.letterField("referenceNumber")) },
+                    confirmButton = {
+                        TextButton(enabled = !busy && canRestore, onClick = {
+                            restore = null
+                            mutate("/api/letters/"+part(row.getString("id"))+"/unarchive","POST",JSONObject()) {
+                                notice = "تمت استعادة المراسلة إلى الصندوق النشط."
+                                refresh++
+                            }
+                        }) { Text("تأكيد") }
+                    }, dismissButton = { TextButton(onClick = { restore = null }) { Text("إلغاء") } })
+            }
+            LazyColumn(Modifier.fillMaxSize(), state=listState, verticalArrangement=Arrangement.spacedBy(8.dp)){
                 item {
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Text(boxes.getValue(section),style=MaterialTheme.typography.headlineMedium)
-                        OutlinedTextField(query,{query=it},label={Text("بحث في المراسلات")},singleLine=true,trailingIcon={TextButton(onClick={page=1;search=query.trim()}){Text("بحث")}})
-                        if(section=="inbox"){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                            Text(boxes.getValue(section),Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium)
+                            TextButton(enabled=!busy,onClick={refresh++}){Text("تحديث القائمة")}
+                        }
+                        if(notice.isNotEmpty()) Text(notice, color=MaterialTheme.colorScheme.primary)
+                        OutlinedTextField(query,{query=it.take(200)},Modifier.fillMaxWidth(),label={Text("بحث في المراسلات")},singleLine=true,
+                            trailingIcon={TextButton(enabled=!busy,onClick={page=1;search=query.trim();refresh++}){Text("بحث")}})
+                        if(section=="inbox" && !payload.optBoolean("basicInbox")){
                             TextButton(onClick={filters=!filters}){Text("تصفية الوارد")}
                             if(filters){
-                                StaffChoice("حجم الصفحة",pageSize.toString(),listOf(10,25,50).map { it.toString() to "$it مراسلة في الصفحة" }) {
-                                    pageSize=it.toInt(); page=1
-                                }
                                 StaffChoice("المكتب المصدر",source,listOf("" to "جميع المكاتب")+officeNames){source=it;page=1}
                                 StaffChoice("الأولوية",priority,listOf("" to "جميع الأولويات","normal" to "عادية","urgent" to "عاجلة","top_urgent" to "عاجلة جدًا")){priority=it;page=1}
+                                TextButton(onClick={page=1;search=query.trim();refresh++}){Text("تطبيق التصفية")}
                             }
                         }
-                        if(section=="inbox"){
-                            val total = data?.optInt("total") ?: 0
-                            val pages = maxOf(1, (total + pageSize - 1) / pageSize)
-                            Text("صفحة $page من $pages")
-                            Row{
-                            TextButton(enabled=page>1,onClick={page--}){Text("السابق")}
-                            TextButton(enabled=page<pages,onClick={page++}){Text("التالي")}
+                        if(section=="outbox" || section=="archive"){
+                            StaffChoice("الجهة المستلمة",recipient,listOf("" to "جميع الجهات")+officeNames){recipient=it;page=1}
+                            StaffChoice("حالة المراسلة",statusFilter,listOf("" to "جميع الحالات")+statuses.toList()){statusFilter=it;page=1}
+                            StaffChoice("الأولوية",priority,listOf("" to "جميع الأولويات","normal" to "عادية","urgent" to "عاجلة","top_urgent" to "عاجلة جدًا")){priority=it;page=1}
+                            if(section=="outbox" && "new" in StaffSections(profile!!)) TextButton(onClick={section="new"}){Text("مراسلة جديدة")}
                         }
+                        if (search.isNotBlank() || source.isNotBlank() || priority.isNotBlank() ||
+                            statusFilter.isNotBlank() || recipient.isNotBlank()) {
+                            TextButton(onClick={query=""; search=""; source=""; priority=""; statusFilter=""; recipient=""; page=1}) {
+                                Text("مسح البحث والتصفية")
+                            }
                         }
-                        if(section=="outbox"){
-                            StaffChoice("الجهة المستلمة",recipient,listOf("" to "جميع الجهات")+officeNames){recipient=it}
-                            StaffChoice("حالة المراسلة",statusFilter,listOf("" to "جميع الحالات")+statuses.toList()){statusFilter=it}
-                            if("new" in StaffSections(profile!!)) TextButton(onClick={section="new"}){Text("مراسلة جديدة")}
+                        if (section!="inbox" || filters) {
+                            StaffChoice("حجم الصفحة",pageSize.toString(),listOf(10,25,50).map { it.toString() to "$it مراسلة في الصفحة" }) {
+                                pageSize=it.toInt(); page=1
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            TextButton(enabled=!busy && page>1,onClick={page--}){Text("السابق")}
+                            Text("صفحة $page من $pages",Modifier.weight(1f))
+                            TextButton(enabled=!busy && page<pages,onClick={page++}){Text("التالي")}
                         }
                         if(letters.isEmpty())Text("لا توجد مراسلات مطابقة.")
                     }
                 }
                 items(letters, key = { it.getString("id") }) { row ->
-                    LetterCard(row.optString("title"), row.optString("referenceNumber"),
-                        officeMap[row.optString(if (section=="outbox") "originalDestinationOfficeId" else "sourceOfficeId")].orEmpty(),
-                        row.optString("sentAt", row.optString("createdAt")).take(10),
-                        statuses[row.optString("status")] ?: row.optString("status")) { letter = row.getString("id") }
+                    val outgoing = section=="outbox"
+                    val officeId = row.letterField(if (outgoing) "originalDestinationOfficeId" else "sourceOfficeId")
+                    val date = if (section=="inbox") row.letterField("sentAt").ifEmpty { row.letterField("createdAt") }
+                        else row.letterField("createdAt")
+                    LetterCard(row.letterField("title"), row.letterField("referenceNumber"),
+                        officeMap[officeId] ?: officeId, letterDate(date),
+                        statuses[row.letterField("status")] ?: row.letterField("status"), row, outgoing) {
+                            if (!busy) letter = row.getString("id")
+                        }
+                    if (canRestore && myOffice in row.officeIds("archivedOffices")) {
+                        OutlinedButton(enabled=!busy,onClick={restore=row}) { Text("استعادة") }
+                    }
                 }
             }
         }else{
@@ -414,7 +476,14 @@ class StaffActivity : ComponentActivity() {
         }
         if(letter==null && !compact)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
             listOf("home" to "الرئيسية","inbox" to "الوارد","outbox" to "الصادر").forEach{(key,label)->
-                TextButton(enabled=!busy,onClick={page=1;query="";search="";section=key}){Text(label)}
+                val active = section == key
+                TextButton(modifier=Modifier.weight(1f).semantics { selected = active },
+                    colors=ButtonDefaults.textButtonColors(containerColor=if(active) Accent else Color.Transparent,
+                        contentColor=if(active) Color(0xff113c3f) else Milk),
+                    enabled=!busy,onClick={
+                        if (active && section in boxes) scope.launch { listState.scrollToItem(0) }
+                        else section=key
+                    }) { Text(label) }
             }
         }
     }

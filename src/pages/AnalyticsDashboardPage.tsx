@@ -274,7 +274,7 @@ export const AnalyticsDashboardPage: React.FC<AnalyticsDashboardPageProps> = ({ 
           </div>
           <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
             تربط المنصة ديوان المحافظة بالمكاتب الخدمية والسيادية وإدارات المديريات الـ 11 عبر مسارات مشفرة
-            ومحمية بتوقيعات رقمية غير قابلة للتعديل وسجلات تدقيق دائمة.
+            مع تسجيل إجراءات الاعتماد في سجل التدقيق.
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">

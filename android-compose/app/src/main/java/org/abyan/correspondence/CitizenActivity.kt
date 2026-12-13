@@ -19,10 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -32,8 +35,16 @@ private val categories=mapOf("general" to "عام","service_delay" to "تأخر 
 private val statuses=mapOf("received" to "تم الاستلام","processing" to "قيد المعالجة","awaiting_citizen" to "بانتظار استكمال البيانات","answered" to "تم الرد — بانتظار تأكيد الحل","closed" to "مغلق")
 private fun objects(a:JSONArray?)=if(a==null) emptyList() else List(a.length()){a.getJSONObject(it)}
 private fun JSONObject.text(key:String)=if(isNull(key))"" else optString(key)
+private val proposalLabels=mapOf("evaluation" to "قيد التقييم","study" to "يحتاج دراسة","pilot" to "معتمد للتجربة","implementing" to "جارٍ التنفيذ","implemented" to "منفذ","rejected" to "غير معتمد")
+private val taskLabels=mapOf("open" to "مهمة مفتوحة","working" to "جارٍ التنفيذ","done" to "إنجاز بانتظار اعتماد النتيجة")
+private fun validPhone(value:String):Boolean{
+    val phone=value.trim().map{if(it in '٠'..'٩'||it in '۰'..'۹') Character.digit(it,10).digitToChar() else it}
+        .joinToString("").replace(Regex("""[\s()-]"""),"").replaceFirst(Regex("^00"),"+")
+    return Regex("""(?:\+967|0)?7[0-9]{8}|\+[1-9][0-9]{7,14}""").matches(phone)
+}
 @Composable private fun Field(label:String,value:String,limit:Int,multiline:Boolean=false,keyboard:KeyboardType=KeyboardType.Text,changed:(String)->Unit){
     OutlinedTextField(value,{if(it.length<=limit)changed(it)},Modifier.fillMaxWidth(),label={Text(label)},singleLine=!multiline,minLines=if(multiline)3 else 1,keyboardOptions=KeyboardOptions(keyboardType=keyboard),
+        visualTransformation=if(keyboard==KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
         colors=OutlinedTextFieldDefaults.colors(focusedTextColor=Milk,unfocusedTextColor=Milk,focusedLabelColor=Accent,unfocusedLabelColor=Milk,focusedBorderColor=Accent,unfocusedBorderColor=Milk.copy(alpha=.6f),cursorColor=Accent))
 }
 @Composable private fun Choice(label:String,value:String,choices:Map<String,String>,changed:(String)->Unit){
@@ -43,11 +54,19 @@ private fun JSONObject.text(key:String)=if(isNull(key))"" else optString(key)
 }
 
 class CitizenActivity:ComponentActivity(){
+    private var foreground by mutableStateOf(false)
+    override fun onResume(){super.onResume();foreground=true}
+    override fun onPause(){foreground=false;super.onPause()}
     private val drafts by lazy{getSharedPreferences("private-citizen-drafts",MODE_PRIVATE)}
+    private fun switchForm(path:String){
+        if(intent.getBooleanExtra("returnToForm",false)) finish()
+        else startActivity(Intent(this,CitizenActivity::class.java).setData(Uri.parse(ORIGIN+path)).putExtra("returnToForm",true))
+    }
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val track=intent.data?.path=="/services/track"
-        val initialKind=if(intent.data?.getQueryParameter("kind")=="report")"report" else "complaint"
+        val initialKind=intent.data?.getQueryParameter("kind")?.takeIf{it in kinds}?:"complaint"
         setContent{
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,LocalContentColor provides Milk){
                 Box(Modifier.fillMaxSize()){
@@ -129,13 +148,16 @@ class CitizenActivity:ComponentActivity(){
             }
         }
         BackHandler(busy||reviewing){if(!busy)reviewing=false}
-        GlassButton("العودة إلى الرئيسية"){if(!busy)finish()}
+        GlassButton("رجوع"){if(!busy)finish()}
+        if(!busy && !reviewing && f.text("reference").isEmpty())
+            GlassButton("متابعة طلب سابق"){switchForm("/services/track")}
         GlassPanel{
             Text(if(f.text("reference").isNotEmpty())"تم استلام طلبك" else if(reviewing)"مراجعة الطلب قبل الإرسال" else "تقديم طلب أو شكوى",style=MaterialTheme.typography.headlineSmall)
             if(message.isNotEmpty())Text(message,color=Accent)
             if(busy){CircularProgressIndicator();Text("جارٍ الإرسال…")}
             else if(f.text("reference").isNotEmpty()){
                 Text("رقم المتابعة: "+f.getString("reference"))
+                Text("احتفظ بالرقم واستخدمه مع رقم الجوال لمتابعة حالة الطلب والموعد المتوقع للرد.")
                 if(files.isNotEmpty()){
                     GlassButton("إعادة رفع المرفقات المتبقية · ${files.size}"){send()}
                     files.forEachIndexed{i,file->
@@ -146,11 +168,15 @@ class CitizenActivity:ComponentActivity(){
                         }
                     }
                 }
-                GlassButton("متابعة الطلب",primary=true){startActivity(Intent(this@CitizenActivity,CitizenActivity::class.java).setData(Uri.parse("$ORIGIN/services/track?reference="+Uri.encode(f.getString("reference")))))}
+                GlassButton("متابعة الطلب",primary=true){startActivity(Intent(this@CitizenActivity,CitizenActivity::class.java).setData(Uri.parse("$ORIGIN/services/track?reference="+Uri.encode(f.getString("reference")))).putExtra("returnToForm",true))}
                 if(files.isEmpty())GlassButton("تقديم طلب آخر"){drafts.edit().remove(entry).apply();raw=fresh();reviewing=false;message=""}
             }else if(reviewing){
                 Text(kinds[kind].orEmpty()+" · "+categories[f.text("category")]);Text(f.text("subject"));Text(f.text("details"));Text("رقم الجوال: "+f.text("phone"))
                 if(kind=="complaint"&&f.optBoolean("sensitive"))Text("شكوى ذات مراجعة مقيدة",color=Accent)
+                if(kind=="complaint"&&f.optBoolean("sensitive")){
+                    offices.find{it.optString("id")==f.text("complainedOfficeId")}?.let{Text("الجهة المشكو منها · "+it.optString("nameAr"))}
+                    if(f.text("redactionTerms").isNotBlank()) Text("بيانات الحجب · "+f.text("redactionTerms"))
+                }
                 listOf("districtId" to "المديرية","suggestedOfficeId" to "الجهة المقترحة").forEach{(field,label)->
                     offices.find{it.optString("id")==f.text(field)}?.let{Text("$label · "+it.optString("nameAr"))}
                 }
@@ -196,6 +222,7 @@ class CitizenActivity:ComponentActivity(){
                 if(drafts.contains(entry))GlassButton("حذف المسودة"){confirmDelete=true}
                 GlassButton("مراجعة الطلب",Modifier.fillMaxWidth(),true){
                     if(listOf("subject","details","phone").any{f.text(it).isBlank()})message="أدخل الموضوع والتفاصيل ورقم الجوال."
+                    else if(!validPhone(f.text("phone")))message="تحقق من رقم الجوال، أو أدخل الرقم الدولي مسبوقًا برمز البلد."
                     else if(kind=="complaint"&&f.optBoolean("sensitive")&&f.text("complainedOfficeId").isBlank())message="اختر الجهة المشكو منها للحماية المقيدة."
                     else{message="";reviewing=true}
                 }
@@ -214,6 +241,23 @@ class CitizenActivity:ComponentActivity(){
         var file by remember{mutableStateOf<JSONObject?>(null)}
         var rating by remember(reference,secret){mutableStateOf("")}
         val scope=rememberCoroutineScope()
+        LaunchedEffect(verified,busy,foreground){
+            val creds=verified?:return@LaunchedEffect
+            if(busy||!foreground)return@LaunchedEffect
+            while(true){
+                delay(30_000)
+                try {
+                    val latest=CitizenApi.json("track",creds)
+                    if(verified!==creds || busy || !foreground) return@LaunchedEffect
+                    if(result?.text("updatedAt")!=latest.text("updatedAt")){
+                        if(result?.text("status")!=latest.text("status")) note=""
+                        message="يوجد تحديث جديد على طلبك."
+                        result=latest
+                    }
+                } catch(e:CancellationException){throw e}
+                catch(_:Exception){ /* Keep the last confirmed state while offline. */ }
+            }
+        }
         fun run(task:suspend ()->Unit){
             if(busy)return
             busy=true;message=""
@@ -244,11 +288,12 @@ class CitizenActivity:ComponentActivity(){
             }
         }
         BackHandler(busy){}
-        GlassButton("العودة إلى الرئيسية"){if(!busy)finish()}
+        GlassButton("رجوع"){if(!busy)finish()}
+        if(!busy) GlassButton("تقديم طلب"){switchForm("/services/complaints/apply")}
         GlassPanel{
             Text("متابعة طلب",style=MaterialTheme.typography.headlineSmall)
             if(!busy){
-                Field("رقم الطلب",reference,28){reference=it;result=null;verified=null;note="";message=""}
+                Field("رقم الطلب",reference,28){reference=it;secret="";result=null;verified=null;note="";message=""}
                 Field(if(reference.startsWith("CIT-",true))"رمز المتابعة السابق" else "رقم الجوال",secret,32,keyboard=if(reference.startsWith("CIT-",true))KeyboardType.Password else KeyboardType.Phone){secret=it;result=null;verified=null;note="";message=""}
                 GlassButton("عرض حالة الطلب",Modifier.fillMaxWidth(),true){
                     run{val creds=credentials();result=null;verified=null;result=CitizenApi.json("track",creds);verified=creds;DevicePush.account(applicationContext,"citizen",creds,false)}
@@ -260,8 +305,17 @@ class CitizenActivity:ComponentActivity(){
         GlassPanel{
             Text(statuses[data.text("status")]?:data.text("status"),style=MaterialTheme.typography.titleLarge)
             if(data.text("confirmationDeadline").isNotBlank())Text("مهلة التأكيد · "+data.text("confirmationDeadline"))
-            data.optJSONObject("taskSummary")?.let{Text("جهة التنفيذ · "+it.text("officeName")+" · "+it.text("dueAt").take(10))}
-            listOf("officeName" to "الجهة المسؤولة","updatedAt" to "آخر تحديث","deadline" to "الموعد المتوقع","nextStep" to "الخطوة التالية","reply" to "رد الجهة","proposalUpdate" to "تحديث المقترح").forEach{(key,label)->data.text(key).takeIf{it.isNotBlank()}?.let{Text("$label: $it")}}
+            if(data.text("status") !in setOf("answered","closed") && data.text("deadline").isNotBlank())
+                Text("الموعد المتوقع · "+data.text("deadline").take(10))
+            Text(if(data.text("policyBasis")=="approved")"مهلة المعالجة معتمدة بمرجع إداري" else "مهلة المعالجة تقديرية")
+            if(data.optBoolean("smsConsent"))Text("تنبيهات الرسائل النصية في وضع المحاكاة المحلية.")
+            proposalLabels[data.text("proposalState")]?.let { Text("حالة المقترح · $it",color=Accent) }
+            data.optJSONObject("taskSummary")?.let{task->
+                Text("جهة التنفيذ · "+task.text("officeName")+" · "+task.text("dueAt").take(10))
+                taskLabels[task.text("status")]?.let { Text(it) }
+            }
+            listOf("officeName" to "الجهة المسؤولة","updatedAt" to "آخر تحديث","nextStep" to "الخطوة التالية","reply" to "رد الجهة","proposalUpdate" to "تحديث المقترح").forEach{(key,label)->data.text(key).takeIf{it.isNotBlank()}?.let{Text("$label: $it")}}
+            if(data.text("updatedAt").isBlank()) Text("تاريخ التقديم · "+data.text("createdAt").take(10))
             objects(data.optJSONArray("timeline")).forEach{Text(it.text("label")+" · "+it.text("at").take(10))}
             objects(data.optJSONArray("files")).forEach{attachment->
                 GlassButton("تنزيل "+attachment.text("name")){if(!busy){file=attachment;saveFile.launch(attachment.text("name"))}}
@@ -274,6 +328,7 @@ class CitizenActivity:ComponentActivity(){
                 GlassButton("إرسال الاستكمال"){if(note.isNotBlank())action("supplement",JSONObject().put("text",note))}
             }
             if(data.optBoolean("canConfirm")){
+                Text("يمكنك تأكيد الحل أو الاعتراض حتى انتهاء المهلة. عند عدم الرد يُغلق الطلب دون تأكيد الحل.")
                 Choice("التقييم الاختياري",rating,mapOf("" to "دون تقييم")+(1..5).associate{it.toString() to "$it من 5"}){rating=it}
                 GlassButton("تأكيد حل الطلب"){action("feedback",JSONObject().put("action","confirm").apply{rating.toIntOrNull()?.let{put("rating",it)}})}
             }

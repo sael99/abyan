@@ -6,7 +6,115 @@ import { OfficeBadge } from '../components/OfficeBadge';
 import { PriorityBadge } from '../components/PriorityBadge';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
-import { Letter, LetterStatus } from '../types';
+import { Letter } from '../types';
+
+type BoxFilters = { search: string; recipient: string; status: string; priority: string; size: number };
+
+export function useLetterPages(box: 'outbox' | 'archive', token: string | null | undefined) {
+  const [filters, setFilters] = useState<BoxFilters>({ search: '', recipient: '', status: 'all', priority: 'all', size: 25 });
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [letters, setLetters] = useState<Letter[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [revision, refresh] = React.useReducer((n: number) => n + 1, 0);
+  const update = (patch: Partial<BoxFilters>) => {
+    setFilters(current => ({ ...current, ...patch }));
+    setPage(1);
+  };
+  useEffect(() => {
+    setLetters([]);
+    setError(null);
+    if (!token) {
+      setTotal(0);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    const query = new URLSearchParams({ box, page: String(page), size: String(filters.size) });
+    if (filters.search) query.set('search', filters.search);
+    for (const key of ['recipient', 'status', 'priority'] as const) {
+      if (filters[key] && filters[key] !== 'all') query.set(key, filters[key]);
+    }
+    async function load() {
+      try {
+        const response = await fetch('/api/letters?' + query, {
+          signal, headers: { Authorization: 'Bearer ' + token },
+        });
+        const data = await response.json();
+        if (signal.aborted) return;
+        if (!response.ok) throw new Error(data.error || 'تعذّر تحميل المراسلات');
+        if (!Array.isArray(data.letters) || !Number.isSafeInteger(data.total) || data.total < 0 ||
+            data.size !== filters.size || !Number.isSafeInteger(data.page) || data.page < 1) {
+          throw new Error('تعذّر التحقق من ترقيم المراسلات. حدّث الصفحة وأعد المحاولة.');
+        }
+        const last = Math.max(1, Math.ceil(data.total / data.size));
+        setTotal(data.total);
+        if (page > last) {
+          setPage(last);
+          return;
+        }
+        if (data.page !== page) throw new Error('تعذّر تحميل الصفحة المطلوبة.');
+        setLetters(data.letters);
+      } catch (reason) {
+        if (!signal.aborted) {
+          setTotal(0);
+          setError(reason instanceof Error ? reason.message : 'تعذّر تحميل المراسلات');
+        }
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [box, token, filters, page, revision]);
+  return { letters, loading, error, setError, filters, update, refresh, page, setPage, total };
+}
+
+export function LetterPageControls({ list, archive = false }: {
+  list: ReturnType<typeof useLetterPages>; archive?: boolean;
+}) {
+  const offices = React.useContext(OfficesContext);
+  const { filters, update, page, setPage, total, loading } = list;
+  const last = Math.max(1, Math.ceil(total / filters.size));
+  const select = 'max-w-full rounded-lg border border-slate-300 bg-white p-2';
+  const button = 'rounded-lg border border-slate-300 bg-white px-3 py-2 disabled:opacity-50';
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <select className={select} aria-label="الجهة المستلمة" value={filters.recipient}
+        onChange={event => update({ recipient: event.target.value })}>
+        <option value="">جميع الجهات المستلمة</option>
+        {offices.map(office => <option key={office.id} value={office.id}>{office.nameAr}</option>)}
+      </select>
+      {archive && <select className={select} aria-label="الحالة" value={filters.status}
+        onChange={event => update({ status: event.target.value })}>
+        <option value="all">جميع الحالات</option>
+        <option value="draft">المسودات</option>
+        <option value="pending">قيد الاعتماد</option>
+        <option value="approved">المعتمدة</option>
+        <option value="sent">المرسلة</option>
+      </select>}
+      <select className={select} aria-label="الأولوية" value={filters.priority}
+        onChange={event => update({ priority: event.target.value })}>
+        <option value="all">جميع الأولويات</option>
+        <option value="normal">عادية</option>
+        <option value="urgent">عاجلة</option>
+        <option value="top_urgent">عاجلة جدًا</option>
+      </select>
+      <select className={select} aria-label="عدد المراسلات في الصفحة" value={filters.size}
+        onChange={event => update({ size: Number(event.target.value) })}>
+        {[10, 25, 50].map(n => <option key={n} value={n}>{n} في الصفحة</option>)}
+      </select>
+      <nav aria-label="صفحات المراسلات" className="flex items-center gap-2">
+        <button className={button} disabled={loading || page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
+        <span aria-live="polite">{loading ? 'جارٍ التحديث…' : 'صفحة ' + page + ' من ' + last}</span>
+        <button className={button} disabled={loading || page >= last} onClick={() => setPage(page + 1)}>التالي</button>
+      </nav>
+    </div>
+  );
+}
 
 interface OutboxPageProps {
   onSelectLetter: (letterId: string) => void;
@@ -15,50 +123,14 @@ interface OutboxPageProps {
 
 export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLetter }) => {
   const { token, user } = useAuth();
-  const offices = React.useContext(OfficesContext);
-  const [officeFilter,setOfficeFilter] = useState('');
-  const [letters, setLetters] = useState<Letter[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const list = useLetterPages('outbox', token);
+  const { letters, loading, error, filters, update, total, refresh } = list;
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
 
-  const fetchOutbox = async (searchQuery = '') => {
-    if (!token) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const q = searchQuery ? `&search=${encodeURIComponent(searchQuery)}` : '';
-      const res = await fetch(`/api/letters?box=outbox${q}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'فشل في استدعاء صندوق الصادر');
-      }
-      const data = await res.json();
-      setLetters(data.letters || []);
-    } catch (e: unknown) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    update({ search: search.trim() });
   };
-
-  useEffect(() => {
-    fetchOutbox(search);
-  }, [token]);
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    fetchOutbox(search);
-  };
-
-  const filteredLetters = letters.filter((l) => {
-    if (officeFilter && l.originalDestinationOfficeId !== officeFilter) return false;
-    if (statusFilter === 'all') return true;
-    return l.status === statusFilter;
-  });
 
   const formatDateYemen = (dateStr?: string) => {
     if (!dateStr) return '-';
@@ -86,7 +158,7 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
             <Send className="w-5 h-5 text-blue-700" />
             <h2 className="text-lg font-bold text-slate-900">صندوق المراسلات الصادرة</h2>
             <span className="text-xs bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded-full">
-              {letters.length}
+              {loading ? "…" : total}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -105,9 +177,6 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
             </button>
           )}
 
-          <select aria-label="الجهة المستلمة" value={officeFilter} onChange={e=>setOfficeFilter(e.target.value)}>
-            <option value="">جميع الجهات</option>{offices.map(o=><option key={o.id} value={o.id}>{o.nameAr}</option>)}
-          </select>
           <form onSubmit={handleSearchSubmit} className="relative">
             <input
               type="text"
@@ -118,6 +187,7 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
             />
             <button
               type="submit"
+              aria-label="بحث"
               className="absolute left-2.5 top-2 text-slate-400 hover:text-emerald-700 transition"
             >
               <Search className="w-3.5 h-3.5" />
@@ -125,7 +195,8 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
           </form>
 
           <button
-            onClick={() => fetchOutbox(search)}
+            onClick={() => refresh()}
+            aria-label="تحديث المراسلات"
             disabled={loading}
             className="p-2 text-slate-600 hover:text-emerald-800 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
           >
@@ -145,9 +216,9 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setStatusFilter(tab.id)}
+            onClick={() => update({ status: tab.id })}
             className={`px-3 py-1.5 rounded-lg font-bold border transition ${
-              statusFilter === tab.id
+              filters.status === tab.id
                 ? 'bg-slate-900 text-white border-slate-900'
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
             }`}
@@ -156,6 +227,8 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
           </button>
         ))}
       </div>
+
+      <LetterPageControls list={list} />
 
       {/* تنبيهات الخطأ */}
       {error && (
@@ -170,12 +243,12 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
           <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-700" />
           <span>جاري جلب المراسلات الصادرة...</span>
         </div>
-      ) : filteredLetters.length === 0 ? (
+      ) : error && letters.length === 0 ? null : letters.length === 0 ? (
         <div className="bg-white p-12 rounded-xl border border-slate-200 text-center">
           <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <h3 className="text-base font-bold text-slate-800">لا توجد مراسلات في هذا التصنيف</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-            {search ? 'لم يتم العثور على مراسلات تطابق عبارة البحث' : 'ابدأ بتحرير مسودة جديدة لإرسالها رسمياً'}
+            {filters.search || filters.recipient || filters.priority !== 'all' || filters.status !== 'all' ? 'لم يتم العثور على مراسلات مطابقة للفلاتر المحددة' : 'ابدأ بتحرير مسودة جديدة لإرسالها رسمياً'}
           </p>
         </div>
       ) : (
@@ -194,7 +267,7 @@ export const OutboxPage: React.FC<OutboxPageProps> = ({ onSelectLetter, onNewLet
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredLetters.map((letter) => (
+                {letters.map((letter) => (
                   <tr
                     key={letter.id}
                     onClick={() => onSelectLetter(letter.id)}

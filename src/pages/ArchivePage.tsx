@@ -1,11 +1,11 @@
 import { Archive, ArrowLeft, Calendar, FileText, RefreshCw, RotateCcw, Search } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ConfidentialityBadge } from '../components/ConfidentialityBadge';
 import { OfficeBadge } from '../components/OfficeBadge';
 import { PriorityBadge } from '../components/PriorityBadge';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
-import { Letter } from '../types';
+import { LetterPageControls, useLetterPages } from './OutboxPage';
 
 interface ArchivePageProps {
   onSelectLetter: (letterId: string) => void;
@@ -13,38 +13,16 @@ interface ArchivePageProps {
 
 export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
   const { token, user } = useAuth();
-  const [letters, setLetters] = useState<Letter[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const list = useLetterPages('archive', token);
+  const { letters, loading, error, filters, update, total, refresh, setError } = list;
   const [search, setSearch] = useState('');
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
-  const fetchArchive = async (searchQuery = '') => {
-    if (!token) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const q = searchQuery ? `&search=${encodeURIComponent(searchQuery)}` : '';
-      const res = await fetch(`/api/letters?box=archive${q}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'فشل في استدعاء أرشيف المكتب');
-      }
-      const data = await res.json();
-      setLetters(data.letters || []);
-    } catch (e: unknown) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    update({ search: search.trim() });
   };
-
-  useEffect(() => {
-    fetchArchive(search);
-  }, [token]);
 
   const handleUnarchive = async (e: React.MouseEvent, letterId: string) => {
     e.stopPropagation();
@@ -65,7 +43,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
         throw new Error(err.error || 'فشل في استعادة المراسلة من الأرشيف');
       }
       setSuccess('تمت استعادة المراسلة بنجاح إلى الصندوق النشط لمكتبك');
-      await fetchArchive(search);
+      refresh();
     } catch (e: unknown) {
       setError((e as Error).message);
     } finally {
@@ -96,7 +74,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
             <Archive className="w-5 h-5 text-slate-700" />
             <h2 className="text-lg font-bold text-slate-900">أرشيف المكتب الرسمي</h2>
             <span className="text-xs bg-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-full">
-              {letters.length}
+              {loading ? "…" : total}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -106,10 +84,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
 
         <div className="flex items-center gap-2">
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              fetchArchive(search);
-            }}
+            onSubmit={handleSearchSubmit}
             className="relative"
           >
             <input
@@ -121,6 +96,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
             />
             <button
               type="submit"
+              aria-label="بحث"
               className="absolute left-2.5 top-2 text-slate-400 hover:text-emerald-700 transition"
             >
               <Search className="w-3.5 h-3.5" />
@@ -128,7 +104,8 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
           </form>
 
           <button
-            onClick={() => fetchArchive(search)}
+            onClick={() => refresh()}
+            aria-label="تحديث المراسلات"
             disabled={loading}
             className="p-2 text-slate-600 hover:text-emerald-800 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
           >
@@ -136,6 +113,8 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
           </button>
         </div>
       </div>
+
+      <LetterPageControls list={list} archive />
 
       {success && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-xs font-semibold">
@@ -154,12 +133,12 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
           <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-700" />
           <span>جاري جلب وثائق الأرشيف...</span>
         </div>
-      ) : letters.length === 0 ? (
+      ) : error && letters.length === 0 ? null : letters.length === 0 ? (
         <div className="bg-white p-12 rounded-xl border border-slate-200 text-center">
           <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-800">الأرشيف فارغ حالياً</h3>
+          <h3 className="text-base font-bold text-slate-800">لا توجد وثائق لعرضها</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-            {search ? 'لم يتم العثور على وثائق مطابقة لعبارة البحث' : 'يمكن أرشفة المراسلات الواردة والصادرة المكتملة في أي وقت لتنظيم الصندوق'}
+            {filters.search || filters.recipient || filters.priority !== 'all' || filters.status !== 'all' ? 'لم يتم العثور على وثائق مطابقة للفلاتر المحددة' : 'يمكن أرشفة المراسلات الواردة والصادرة المكتملة في أي وقت لتنظيم الصندوق'}
           </p>
         </div>
       ) : (
@@ -220,7 +199,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({ onSelectLetter }) => {
                         {user?.role !== 'reader' && (
                           <button
                             onClick={(e) => handleUnarchive(e, letter.id)}
-                            disabled={actionLoading === letter.id}
+                            disabled={actionLoading !== null}
                             className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded border border-emerald-300 transition"
                             title="استعادة إلى الصندوق النشط"
                           >

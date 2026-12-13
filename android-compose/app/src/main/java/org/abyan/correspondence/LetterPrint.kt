@@ -16,11 +16,34 @@ import java.io.FileOutputStream
 internal fun printStaffLetter(context: Context, letter: JSONObject, offices: Map<String, String>) {
     val reference = letter.getString("referenceNumber")
     val signature = letter.optJSONObject("digitalSignature")
-    val text = listOf("الجمهورية اليمنية · السلطة المحلية لمحافظة أبين",
-        offices[letter.optString("sourceOfficeId")].orEmpty(), "الرقم المرجعي: \u2066$reference\u2069",
-        letter.optString("createdAt"), letter.optString("title"), letter.optString("body"),
-        signature?.optString("signedByName").orEmpty(), signature?.optString("signatureHash").orEmpty()
-    ).filter(String::isNotBlank).joinToString("\n\n")
+    fun office(key: String) = letter.optString(key).let { offices[it] ?: it }
+    val text = buildList<String> {
+        add("الجمهورية اليمنية · السلطة المحلية لمحافظة أبين")
+        add(office("sourceOfficeId"))
+        if (letter.optString("status") != "sent") add("نسخة قبل الإرسال")
+        add("الرقم المرجعي · \u2066$reference\u2069")
+        add(letterTime(letter.optString("sentAt").ifBlank { letter.optString("createdAt") }))
+        add("الأولوية · " + letterPriorities[letter.optString("priority", "normal")].orEmpty() +
+            "    درجة السرية · " + letterClassifications[letter.optString("confidentiality", "normal")].orEmpty())
+        add(if (letter.optBoolean("isCircular")) "تعميم إلى جميع الجهات المعنية" else "إلى · " + office("originalDestinationOfficeId"))
+        letter.optString("dueDate").takeIf { it.isNotBlank() }?.let { add("استحقاق الرد · $it") }
+        letter.optJSONObject("paperIntake")?.let { paper ->
+            add("وارد ورقي من " + paper.optString("sender") + " · " + paper.optString("reference") + " · " + paper.optString("receivedOn"))
+        }
+        add(letter.optString("title"))
+        add(letter.optString("body"))
+        letter.optJSONArray("directives").records().forEach { entry ->
+            add("توجيه إلى " + entry.optString("targetDepartment") + " · " + entry.optString("authorName") +
+                " · " + letterTime(entry.optString("createdAt")) + "\n" + entry.optString("notes"))
+        }
+        signature?.let {
+            add(it.optString("signerTitle"))
+            add("اعتماد · " + it.optString("signedByName") + " · " + letterTime(it.optString("signedAt")))
+            it.optString("signatureHash").takeIf { hash -> hash.isNotBlank() }?.let { hash ->
+                add("بصمة الاعتماد · \u2066$hash\u2069")
+            }
+        }
+    }.filter(String::isNotBlank).joinToString("\n\n")
     val adapter = object : PrintDocumentAdapter() {
         lateinit var attributes: PrintAttributes
         lateinit var layout: StaticLayout

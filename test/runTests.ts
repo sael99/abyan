@@ -137,11 +137,11 @@ async function runAllTests() {
   await submitLetterForApproval(newDraft.id, eduClerk);
   const approved = await approveLetter(newDraft.id, eduManager);
   assert(approved.status === 'approved', 'تم اعتماد المراسلة بنجاح من قبل مدير المكتب');
-  assert(Boolean(approved.digitalSignature), 'تم إدراج التوقيع الرقمي تلقائياً عند الاعتماد');
-  assert(approved.digitalSignature?.signedByName === eduManager.displayName, 'التوقيع يحمل اسم المدير المخزن');
-  assert(approved.digitalSignature?.signedByEmail === eduManager.email, 'التوقيع يوثق البريد الرسمي للمدير');
-  assert(Boolean(approved.digitalSignature?.certificateSerial?.startsWith('CERT-ABY-')), 'تم توليد رقم شهادة رقمية معتمدة');
-  assert(Boolean(approved.digitalSignature?.signatureHash?.startsWith('ABY-SIG-')), 'تم توليد بصمة تشفير رقمية SHA-256');
+  assert(Boolean(approved.digitalSignature), 'تم إدراج سجل الاعتماد تلقائياً عند الاعتماد');
+  assert(approved.digitalSignature?.signedByName === eduManager.displayName, 'الاعتماد يحمل اسم المدير المخزن');
+  assert(approved.digitalSignature?.signedByEmail === eduManager.email, 'الاعتماد يوثق البريد الرسمي للمدير');
+  assert(Boolean(approved.digitalSignature?.certificateSerial?.startsWith('APPROVER-')), 'تم توليد معرّف داخلي لصاحب الاعتماد');
+  assert(Boolean(approved.digitalSignature?.signatureHash?.startsWith('ABY-SIG-')), 'تم توليد بصمة محتوى SHA-256');
 
   // إرسال المراسلة من قبل كاتب التربية
   const sent = await sendLetter(newDraft.id, eduClerk);

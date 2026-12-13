@@ -11,7 +11,7 @@ import org.json.JSONObject
     directives.forEach{entry->
         Text(types[entry.optString("directiveType")].orEmpty()+" · "+entry.optString("targetDepartment"))
         Text(entry.optString("notes"))
-        Text(entry.optString("authorName")+" · "+entry.optString("createdAt").take(10))
+        Text(entry.optString("authorName")+" · "+letterTime(entry.optString("createdAt")))
     }
     if(letter.optString("status")!="sent" || user.optString("role") !in setOf("clerk","manager"))return
     key(letter.optString("id"),directives.size){
@@ -22,8 +22,8 @@ import org.json.JSONObject
         TextButton(enabled=!busy,onClick={editing=!editing}){Text(if(editing)"إلغاء" else "إضافة تأشيرة توجيهية")}
         if(editing){
             StaffChoice("نوع التأشيرة",kind,types.toList()){kind=it}
-            OutlinedTextField(department,{department=it},label={Text("القسم أو الإدارة الموجه إليها")})
-            OutlinedTextField(notes,{notes=it},label={Text("نص التوجيه")})
+            OutlinedTextField(department,{department=it},enabled=!busy,singleLine=true,label={Text("القسم أو الإدارة الموجه إليها")},placeholder={Text("الإدارة المختصة")})
+            OutlinedTextField(notes,{notes=it},enabled=!busy,minLines=3,label={Text("نص التوجيه")})
             Button(enabled=!busy && notes.isNotBlank(),onClick={
                 submit(JSONObject().put("directiveType",kind).put("targetDepartment",department.trim().ifEmpty{"الإدارة المختصة"}).put("notes",notes.trim()))
             }){Text("حفظ التأشيرة والتوجيه")}

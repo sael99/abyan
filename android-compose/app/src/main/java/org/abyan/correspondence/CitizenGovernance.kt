@@ -14,12 +14,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
-private val categories = mapOf(
+internal val staffCitizenCategories = mapOf(
     "general" to "عام", "service_delay" to "تأخر خدمة أو معاملة", "sanitation" to "نظافة ومخلفات",
     "water" to "مياه", "roads" to "طرق وبنية تحتية", "education" to "تعليم",
     "health" to "صحة", "conduct" to "سلوك موظف أو جهة"
 )
-private val kinds = mapOf("complaint" to "شكوى", "suggestion" to "مقترح", "report" to "بلاغ خدمي")
+internal val staffCitizenKinds = mapOf("complaint" to "شكوى", "suggestion" to "مقترح", "report" to "بلاغ خدمي")
 private val proposals = mapOf("evaluation" to "قيد التقييم", "study" to "يحتاج دراسة",
     "pilot" to "معتمد للتجربة", "implementing" to "جارٍ التنفيذ", "implemented" to "منفذ", "rejected" to "غير معتمد")
 
@@ -63,7 +63,10 @@ private val proposals = mapOf("evaluation" to "قيد التقييم", "study" t
                         data = staffRequest(path, token)
                         error = ""
                     } catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { error = staffMessage(e) }
+                    catch (e: Exception) {
+                        if(e is StaffError && e.status in setOf(401,403)) data=null
+                        error = staffMessage(e)
+                    }
                     if (tab != "oversight" && tab != "messages") break
                     delay(if (tab == "messages") 15000L else 30000L)
                 } while (true)
@@ -97,9 +100,11 @@ private val proposals = mapOf("evaluation" to "قيد التقييم", "study" t
                     "reviewers" -> key(result) { ReviewerSettings(result, names, user.optString("uid"), busy, ::save) }
                     "policy" -> key(result) { DeadlinePolicy(result, busy, ::save) }
                     "messages" -> {
-                        Text("محاكاة محلية فقط، لا تُرسل رسائل خارجية.")
+                        Text("محاكاة محلية فقط، لا تُرسل رسائل خارجية. تُعاد المحاولة تلقائيًا حتى ثلاث مرات.")
+                        val labels=mapOf("pending" to "بانتظار المحاكاة","processing" to "جارٍ التنفيذ",
+                            "retry" to "بانتظار إعادة المحاولة","simulated" to "نجحت المحاكاة","failed" to "فشلت المحاكاة")
                         result.optJSONObject("counts")?.let { counts ->
-                            counts.keys().forEach { Text("$it · ${counts.optInt(it)}") }
+                            counts.keys().forEach { Text("${labels[it]?:it} · ${counts.optInt(it)}") }
                         }
                         val deliveries = result.optJSONArray("deliveries").records()
                         if (deliveries.isEmpty()) Text("لا توجد رسائل مسجلة.")
@@ -133,20 +138,30 @@ private val proposals = mapOf("evaluation" to "قيد التقييم", "study" t
         val filters = mapOf("from" to from, "to" to to, "officeId" to office, "districtId" to district)
         apply(filters.filterValues { it.isNotBlank() }.entries.joinToString("&", "?") { "${it.key}=${part(it.value)}" })
     }) { Text("تطبيق المرشحات") }
+    TextButton(onClick = {
+        from = ""; to = ""; office = ""; district = ""
+        apply("")
+    }) { Text("مسح المرشحات") }
 }
 
 @Composable private fun OversightResults(data: JSONObject, names: Map<String, String>) {
     Text(data.optString("scope"))
+    if (!data.isNull("generatedAt")) Text("آخر تحديث · " + data.optString("generatedAt"))
     Text("الإجمالي ${data.optInt("total")} · المتأخر ${data.optInt("overdue")}")
     for ((id, label) in mapOf("firstResponse" to "أول رد", "resolution" to "الحل", "ratings" to "التقييم")) {
         val row = data.optJSONObject(id) ?: continue
         val field = if (id == "ratings") "average" else "hours"
         val value = if (row.isNull(field)) "—" else "%.1f".format(row.optDouble(field))
-        Text("متوسط $label · $value" + if (field == "hours") " ساعة" else "")
+        val samples = row.optInt(if (id == "ratings") "count" else "samples")
+        val unit = if (field == "hours" && samples > 0) " ساعة" else ""
+        Text("متوسط $label · $value$unit · عدد العينات $samples")
     }
     for ((id, label) in mapOf("confirmed" to "التأكيد", "reopened" to "إعادة الفتح", "onTime" to "الرد في المهلة")) {
         val row = data.optJSONObject(id) ?: continue
-        Text("$label · ${row.optInt("count")} من ${row.optInt("total")}")
+        val count=row.optInt("count")
+        val total=row.optInt("total")
+        val percentage=if(total==0) "—" else "%.1f%%".format(100.0*count/total)
+        Text("$label · $count من $total · $percentage")
     }
     for ((id, label) in mapOf("offices" to "المكاتب", "districts" to "المديريات", "categories" to "الفئات", "proposals" to "المقترحات")) {
         val rows = data.optJSONArray(id).records()
@@ -154,7 +169,11 @@ private val proposals = mapOf("evaluation" to "قيد التقييم", "study" t
         Text(label, style = MaterialTheme.typography.titleMedium)
         rows.forEach { row ->
             val key = row.optString("id", row.optString("state"))
-            val name = names[key] ?: categories[key] ?: proposals[key] ?: if (key == "unknown") "غير محدد" else key
+            val name = when (id) {
+                "categories" -> staffCitizenCategories[key]
+                "proposals" -> proposals[key]
+                else -> names[key]
+            } ?: if (key == "unknown") "غير محدد" else key
             if (id == "proposals") Text("$name · ${row.optInt("count")}")
             else Text("$name · ${row.optInt("total")} · متأخر ${row.optInt("overdue")} · أعيد فتحه ${row.optInt("reopened")}")
         }
@@ -169,6 +188,7 @@ private val proposals = mapOf("evaluation" to "قيد التقييم", "study" t
     var reason by remember { mutableStateOf("") }
     val choices = users.associateBy { it.optString("uid") }
     Text("اختر حتى 30 مديرًا نشطًا. يتعذر تعيين حسابك مراجعًا.")
+    Text("يُستبعد مراجع الجهة المشكو منها تلقائيًا. إدارة القائمة لا تمنح حق الاطلاع على الملفات الحساسة.")
     for (uid in choices.keys + selected) {
         val person = choices[uid]
         Row {
@@ -201,7 +221,7 @@ private val proposals = mapOf("evaluation" to "قيد التقييم", "study" t
     var valid = days in 1..90 && confirmation in 1..30 && warning in 1..days * 24
     val body = JSONObject().put("processingDays", days).put("confirmationDays", confirmation).put("warningHours", warning)
     Text("مهل خاصة بالأيام. اترك الحقل فارغًا لاستخدام المهلة الافتراضية.")
-    for ((group, labels) in mapOf("processingByKind" to kinds, "processingByCategory" to categories)) {
+    for ((group, labels) in mapOf("processingByKind" to staffCitizenKinds, "processingByCategory" to staffCitizenCategories)) {
         val overrides = JSONObject()
         for ((key, label) in labels) {
             val value = number(key, label, data.optJSONObject(group))

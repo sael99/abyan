@@ -49,18 +49,10 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     const refresh = () => { void refreshOffices().catch(console.warn); };
     window.addEventListener('focus', refresh);
-    const timer = window.setInterval(refresh, 5000);
-    return () => { window.removeEventListener('focus', refresh); window.clearInterval(timer); };
+    refresh();
+    return () => { window.removeEventListener('focus', refresh); };
   }, []);
-  // Fetch offices registry once
   useEffect(() => {
-    fetch('/api/offices')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.offices) setOffices(data.offices);
-      })
-      .catch((err) => console.warn('Failed to fetch offices:', err));
-
     // Check if URL has ?verify=ABY-000001
     const params = new URLSearchParams(window.location.search);
     const verifyParam = params.get('verify');

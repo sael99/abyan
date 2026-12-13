@@ -544,7 +544,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-emerald-950">التوقيع والاعتماد الرقمي الموثق</span>
+                      <span className="font-bold text-sm text-emerald-950">بيانات الاعتماد الإداري</span>
                       <span className="text-[10px] font-bold bg-emerald-200/80 text-emerald-900 px-2 py-0.5 rounded-full border border-emerald-300">
                         معتمد رسمياً
                       </span>
@@ -556,7 +556,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                 </div>
 
                 <div className="text-left text-xs font-mono text-emerald-900 bg-white/80 px-3 py-1.5 rounded-lg border border-emerald-200">
-                  <span className="text-[10px] text-slate-500 font-sans block">تاريخ الاعتماد والتوقيع:</span>
+                  <span className="text-[10px] text-slate-500 font-sans block">تاريخ الاعتماد:</span>
                   <span className="font-bold">{formatDateYemen(letter.digitalSignature.signedAt)}</span>
                 </div>
               </div>
@@ -574,21 +574,21 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                 </div>
 
                 <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100">
-                  <span className="text-[10px] text-slate-500 block mb-0.5">رقم الشهادة الرقمية:</span>
+                  <span className="text-[10px] text-slate-500 block mb-0.5">معرّف المعتمِد:</span>
                   <span className="font-mono font-bold text-emerald-800">
                     {letter.digitalSignature.certificateSerial || 'CERT-ABY-STORED'}
                   </span>
                 </div>
 
                 <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100">
-                  <span className="text-[10px] text-slate-500 block mb-0.5">معيار التشفير الرقمي:</span>
+                  <span className="text-[10px] text-slate-500 block mb-0.5">طريقة حساب البصمة:</span>
                   <span className="font-semibold text-slate-800 text-[11px]">
-                    {letter.digitalSignature.algorithm || 'SHA-256 HMAC / National Digital Standard'}
+                    {letter.digitalSignature.algorithm === 'SHA-256 / approval-v1' ? 'SHA-256 / approval-v1' : 'سجل اعتماد سابق'}
                   </span>
                 </div>
 
                 <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100">
-                  <span className="text-[10px] text-slate-500 block mb-0.5">بصمة التوقيع المشفرة:</span>
+                  <span className="text-[10px] text-slate-500 block mb-0.5">بصمة سجل الاعتماد:</span>
                   <span
                     className="font-mono text-[10px] font-bold text-emerald-950 truncate block"
                     title={letter.digitalSignature.signatureHash}
@@ -603,7 +603,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span className="text-[11px] font-medium text-slate-700">
-                      تم تشفير الوثيقة بربط بيانات المدير ومحتوى المراسلة في السجل الحكومي لمنع التعديل أو التزوير.
+                      يوثّق هذا السجل الاعتماد داخل المنصة ولا يثبت صحة نسخة خارجية من الوثيقة.
                     </span>
                   </div>
                   <button
@@ -845,7 +845,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
           <div className="text-xs text-slate-500">
             {letter.status === 'draft' && 'الحالة الحالية: مسودة قيد التحرير لدى الكاتب.'}
             {letter.status === 'pending' && 'الحالة الحالية: قيد مراجعة واعتماد مدير المكتب المصدر.'}
-            {letter.status === 'approved' && 'الحالة الحالية: معتمدة وموقعة رقمياً وجاهزة للإرسال.'}
+            {letter.status === 'approved' && 'الحالة الحالية: معتمدة وجاهزة للإرسال.'}
             {letter.status === 'sent' && 'الحالة الحالية: مرسلة رسمياً ومستلمة لدى الجهات المعنية.'}
           </div>
 
@@ -877,7 +877,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                   className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-800 hover:bg-emerald-900 rounded-lg shadow-sm transition cursor-pointer"
                 >
                   <CheckCircle className="w-4 h-4" />
-                  <span>اعتماد المراسلة رسمياً والتوقيع</span>
+                  <span>اعتماد المراسلة في سجل المنصة</span>
                 </button>
               </>
             )}
@@ -937,9 +937,9 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
       {/* نافذة تأكيد الاعتماد والتوقيع الرقمي */}
       <ConfirmModal
         isOpen={modalType === 'approve'}
-        title="اعتماد المراسلة رسمياً والتوقيع الإلكتروني"
-        message={`باعتمادك لهذه المراسلة، سيتم تلقائياً إدراج توقيعك الإلكتروني الرقمي المشفر والمبني على بياناتك المخزنة: الموقع (${user?.displayName})، البريد الرسمي (${user?.email})، مع تسجيل وقت الاعتماد في المراسلة.`}
-        confirmLabel="نعم، اعتماد وتوقيع رسمي"
+        title="اعتماد المراسلة في سجل المنصة"
+        message={`سيتم تسجيل اسمك (${user?.displayName}) ووقت الاعتماد وحساب بصمة للمحتوى والمرفقات.`}
+        confirmLabel="تأكيد الاعتماد"
         variant="primary"
         onConfirm={() => handleAction('approve')}
         onCancel={() => setModalType(null)}

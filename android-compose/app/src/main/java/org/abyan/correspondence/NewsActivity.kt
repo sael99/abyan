@@ -107,10 +107,11 @@ class NewsActivity: ComponentActivity(){
             "تقديم طلب أو شكوى" to applyPath,"متابعة طلب" to "/services/track",
             "دليل الخدمات" to "/services","دليل الجهات" to "/offices","المديريات" to "/directorates",
             "تواصل معنا" to "/contact","الخصوصية والمساعدة" to "/privacy",
-            "تسجيل الدخول إلى المنصة" to "/correspondence/","إعدادات الإشعارات" to "settings")
+            "تسجيل الدخول إلى المنصة" to "/correspondence/","إعدادات الإشعارات" to "settings",
+            "عن محافظة أبين" to "/about")
         fun open(page:String){
             when(page){
-                "home","news","announcement","/services","/offices","/directorates","/contact","/privacy"->{target=null;section=page}
+                "home","news","announcement","/services","/offices","/directorates","/contact","/privacy","/about"->{target=null;section=page}
                 "settings"->settings()
                 else->service(page)
             }
@@ -188,7 +189,7 @@ class NewsActivity: ComponentActivity(){
                                     }
                                     if(section=="home")item{GlassPanel{
                                         Text("ما الذي تبحث عنه؟",style=MaterialTheme.typography.titleLarge)
-                                        links.filter{it.second in setOf("/services","/offices","/contact")}.forEach{(label,path)->GlassButton(label,Modifier.fillMaxWidth()){open(path)}}
+                                        links.filter{it.second in setOf("/services","/offices","/contact","/directorates","/about")}.forEach{(label,path)->GlassButton(label,Modifier.fillMaxWidth()){open(path)}}
                                     }}
                                 }
                             }

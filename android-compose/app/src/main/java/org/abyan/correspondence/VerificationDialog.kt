@@ -27,9 +27,11 @@ import kotlinx.coroutines.launch
                 scope.launch {
                     try {
                         val response = staffRequest("/api/verify/" + part(reference.trim()))
-                        message = if (response.optBoolean("isValid")) listOf("وثيقة رسمية معتمدة",
-                            response.optJSONObject("letter")?.optString("title").orEmpty()).joinToString("\n")
-                        else "لم يتم العثور على وثيقة رسمية معتمدة مطابقة لهذا الرقم المرجعي"
+                        message = if (response.optBoolean("isValid")) listOf(
+                            "يطابق هذا المرجع مراسلة مرسلة في السجل. البحث بالرقم لا يفحص نسخة الوثيقة.",
+                            response.optJSONObject("letter")?.let { if(it.isNull("title")) "" else it.optString("title") }.orEmpty()
+                        ).filter { it.isNotBlank() }.joinToString("\n")
+                        else "لم نعثر على مراسلة مرسلة بهذا الرقم المرجعي."
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) { message = staffMessage(e) }
                     finally { loading = false }

@@ -1,5 +1,6 @@
 """Exercise the actual Android launcher and cached reader on an isolated CI emulator."""
 import json
+import sys
 import re
 import subprocess
 import time
@@ -57,7 +58,10 @@ def visible_titles(ns):
     return [n.get("text") for n in ns if n.get("text") in news]
 titles=wait_for(visible_titles)
 article=news[titles[0]]
-if article.get("images"):
+if "--signed" in sys.argv:
+    # Release builds disable run-as. Verify the visible article after a cold start.
+    time.sleep(5)
+elif article.get("images"):
     name=article["id"]+"_"+article["images"][0]["id"]+".img"
     for _ in range(90):
         if name in adb("shell","run-as",PKG,"ls","files/news-images").splitlines(): break

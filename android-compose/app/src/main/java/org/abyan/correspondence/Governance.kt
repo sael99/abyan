@@ -9,13 +9,24 @@ import org.json.JSONObject
     val references=view.optJSONArray("letters").records().associate{it.optString("id") to it.optString("referenceNumber")}
     view.optJSONArray("archiveVersions").records().forEach{v->
         Text(references[v.optString("id")].orEmpty()+" · إصدار "+v.optString("revision"))
-        Text(v.optString("sha256"))
+        Text("SHA-256 · " + v.optString("sha256"))
         v.optJSONArray("attachments").records().forEach{Text(it.optString("fileName")+" · "+it.optString("sha256"))}
     }
-    view.optJSONArray("corrections").records().forEach{Text("تصحيح · "+it.optString("reason")+" · "+it.optString("text"))}
+    view.optJSONArray("corrections").records().forEach {
+        Text("تصحيح " + references[it.optString("documentId")].orEmpty() + " · " + it.optString("at").take(10))
+        Text(it.optString("reason"))
+        Text(it.optString("text"))
+    }
     val retention=view.optJSONObject("retention")
     mapOf("hold" to "حجز قائم","recommendation" to "التوصية","decision" to "القرار").forEach{(key,label)->
-        retention?.optJSONObject(key)?.let{Text(label+" · "+it.optString("reason"))}
+        retention?.optJSONObject(key)?.let{
+            val action = when (it.optString("action")) {
+                "dispose" -> if (key == "decision") "اعتماد الإتلاف · " else "إتلاف · "
+                "extend" -> "تمديد · "
+                else -> ""
+            }
+            Text(label+" · "+action+it.optString("reason"))
+        }
     }
     val held = retention?.optJSONObject("hold") != null
     val proposal = retention?.optJSONObject("recommendation")
@@ -25,6 +36,7 @@ import org.json.JSONObject
             else "توصية بالإتلاف")
         if (blocked) Text("الإتلاف مجمّد بسبب الحجز")
     }
+    if (user.optBoolean("canDelegatePublishing")) return
     val options=buildList{
         if(view.optBoolean("canCorrect")) add("correct" to "تسجيل إصدار تصحيحي")
         if(user.optString("officeId")=="governor_office") when(user.optString("role")){
@@ -40,7 +52,7 @@ import org.json.JSONObject
     if(options.isEmpty())return
     var action by remember(view) {mutableStateOf("")}
     StaffChoice("الإجراء",action,options){action=it}
-    if(action.isEmpty())return
+    if(options.none { it.first == action })return
     key(action){
         var reason by remember {mutableStateOf("")}
         var correction by remember {mutableStateOf("")}
@@ -51,11 +63,11 @@ import org.json.JSONObject
         if(extending)OutlinedTextField(days,{days=it},label={Text("أيام التمديد")})
         if(action=="correct")OutlinedTextField(correction,{correction=it.take(12000)},label={Text("نص التصحيح")})
         OutlinedTextField(reason,{reason=it.take(1000)},label={Text("السبب")})
-        Button(enabled=!busy && reason.isNotBlank() && (!extending || (days.toIntOrNull() ?: 0) in 1..36500) && (action!="correct" || correction.isNotBlank()),onClick={
+        Button(enabled=!busy && reason.isNotBlank() && (!extending || retentionDays(days) != null) && (action!="correct" || correction.isNotBlank()),onClick={
             val payload=JSONObject().put("action",action).put("reason",reason)
             if(action=="correct")payload.put("text",correction)
             if(action=="recommend")payload.put("decision",decision)
-            if(extending)payload.put("days",days.toInt())
+            if(extending)payload.put("days",requireNotNull(retentionDays(days)))
             save(payload)
         }){Text("حفظ الإجراء")}
     }

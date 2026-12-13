@@ -157,11 +157,20 @@ app.get('/api/auth/me', authenticateToken, async (req: AuthenticatedRequest, res
 app.get('/api/letters', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const box = (req.query.box as 'inbox' | 'outbox' | 'archive') || 'inbox';
-    const search = req.query.search as string | undefined;
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 50;
-
-    const letters = await listLetters(req.user!, { box, search, limit });
-    res.json({ letters });
+    const { search, status, recipient, priority } = req.query;
+    const page = Number(req.query.page ?? 1);
+    const paged = req.query.page !== undefined || req.query.size !== undefined;
+    const size = Number(req.query.size ?? 25);
+    const limit = Number(req.query.limit ?? 50);
+    if (!['inbox','outbox','archive'].includes(box) || !Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
+        ![10,25,50].includes(size) || !Number.isSafeInteger(limit) || limit < 1 ||
+        [search,status,recipient,priority].some(v => v !== undefined && typeof v !== 'string')) {
+      res.status(400).json({error: 'بيانات التصفية أو الصفحة غير صحيحة'}); return;
+    }
+    const rows = await listLetters(req.user!, { box, search: search as string, status: status as string,
+      priority: priority as string, recipient: recipient as string, limit: paged ? Number.MAX_SAFE_INTEGER : limit });
+    if (!paged) { res.json({ letters: rows }); return; }
+    res.json({ letters: rows.slice((page-1)*size,page*size), total: rows.length, page, size });
   } catch (err: unknown) {
     const error = err as { status?: number; message?: string };
     res.status(error.status || 500).json({ error: error.message || 'فشل في استعلام المراسلات' });

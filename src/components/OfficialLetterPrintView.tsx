@@ -387,7 +387,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
                         </span>
                         <span className="text-slate-800 font-medium">«{dir.notes}»</span>
                         <span className="text-[10px] text-slate-500 mr-2">
-                          (بتوقيع: {dir.authorName})
+                          (صاحب التوجيه: {dir.authorName})
                         </span>
                       </div>
                     ))}
@@ -408,7 +408,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
                   className="w-22 h-22 sm:w-24 sm:h-24 border border-slate-300 p-1 bg-white rounded shadow-2xs"
                 />
                 <div className="text-right text-[11px] text-slate-600 space-y-0.5">
-                  <p className="font-bold text-slate-900">رمز التحقق الإلكتروني المشفر</p>
+                  <p className="font-bold text-slate-900">رمز الاستعلام عن المرجع</p>
                   <p>امسح الرمز للتحقق من صحة الوثيقة</p>
                   <p className="font-mono text-[10px] text-emerald-800 font-bold">
                     {letter.referenceNumber}
@@ -460,7 +460,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
             <div className="mt-6 text-center text-[10px] text-slate-500 border-t border-slate-200 pt-2 flex items-center justify-between">
               <span>منظومة المراسلات الحكومية الموحدة - ديوان عام محافظة أبين</span>
               <span>تاريخ الطباعة: {new Date().toLocaleDateString('ar-YE')}</span>
-              <span>وثيقة رسمية معتمدة وفقاً لقانون التوقيع والمراسلات الإدارية</span>
+              <span>الاستعلام بالمرجع يطابق السجل فقط ولا يفحص النسخة المطبوعة</span>
             </div>
           </div>
         </div>

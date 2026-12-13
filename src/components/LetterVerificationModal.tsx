@@ -114,13 +114,13 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
           {loading ? (
             <div className="p-8 text-center space-y-3">
               <div className="w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs text-slate-500">جاري مطابقة الرمز والتوقيع الرقمي في السجل الحكومي...</p>
+              <p className="text-xs text-slate-500">جارٍ البحث عن الرقم المرجعي في سجل المراسلات...</p>
             </div>
           ) : searched && result?.isValid && result.letter ? (
             <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-4">
               <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                <span>الوثيقة رسمية ومعتمدة بسجل محافظة أبين</span>
+                <span>يطابق المرجع مراسلة مرسلة في السجل. البحث بالرقم لا يفحص نسخة الوثيقة أو مرفقاتها.</span>
               </div>
 
               <div className="bg-white p-4 rounded-xl border border-emerald-100 space-y-3 text-xs">
@@ -152,12 +152,12 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
 
                 {result.letter.digitalSignature && (
                   <div className="mt-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                    <p className="font-bold text-slate-700 mb-1">بيانات التوقيع الإلكتروني:</p>
+                    <p className="font-bold text-slate-700 mb-1">بيانات الاعتماد:</p>
                     <p className="text-slate-800 font-semibold">
-                      الموقع: {result.letter.digitalSignature.signedByName}
+                      المعتمِد: {result.letter.digitalSignature.signedByName}
                     </p>
                     <p className="text-[10px] font-mono text-emerald-700 mt-1">
-                      رمز البصمة المشفرة: {result.letter.digitalSignature.signatureHash}
+                      بصمة سجل الاعتماد: {result.letter.digitalSignature.signatureHash}
                     </p>
                   </div>
                 )}
@@ -171,7 +171,7 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
             </div>
           ) : (
             <div className="p-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-              أدخل الرقم المرجعي أو امسح الباركود الموجود أسفل المراسلة للتحقق من صحتها الفورية.
+              أدخل الرقم المرجعي أو امسح الباركود الموجود أسفل المراسلة للبحث عن المرجع في سجل المراسلات.
             </div>
           )}
         </div>

@@ -1,3 +1,5 @@
+import java.net.URI
+
 buildscript {
     if (file("google-services.json").exists()) {
         dependencies { classpath("com.google.gms:google-services:4.4.3") }
@@ -10,6 +12,19 @@ plugins {
 }
 val pushEnabled = file("google-services.json").exists()
 if (pushEnabled) apply(plugin = "com.google.gms.google-services")
+
+// Override only at build time, e.g. -PabyanOrigin=https://fixture.invalid
+fun checkedOrigin(value: String): String {
+    val uri = URI(value)
+    val port = if (uri.port == -1) "" else ":${uri.port}"
+    require(uri.scheme == "https" && !uri.host.isNullOrBlank() &&
+        uri.rawAuthority == uri.host + port && (uri.port == -1 || uri.port in 1..65535) &&
+        uri.rawPath in listOf("", "/") && uri.rawQuery == null && uri.rawFragment == null) {
+        "abyanOrigin must be an HTTPS origin without credentials, path, query or fragment"
+    }
+    return "https://${uri.rawAuthority}"
+}
+val apiOrigin = checkedOrigin(providers.gradleProperty("abyanOrigin").orElse("https://188.245.14.17").get())
 android {
     if (pushEnabled) {
         for (variant in listOf("debug", "release")) {
@@ -32,12 +47,13 @@ android {
     buildToolsVersion = "35.0.1"
     defaultConfig {
         applicationId = "org.abyan.correspondence.compose"
+        buildConfigField("String", "API_ORIGIN", "\"$apiOrigin\"")
         minSdk = 26
         targetSdk = 35
-        versionCode = System.getenv("APP_VERSION_CODE")?.toInt() ?: 6
-        versionName = System.getenv("APP_VERSION_NAME") ?: "1.3.2"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toInt() ?: 7
+        versionName = System.getenv("APP_VERSION_NAME") ?: "1.4"
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

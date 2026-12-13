@@ -15,7 +15,7 @@ internal fun AccountActions(
     save: (String, String, JSONObject) -> Unit
 ) {
     val uid = account.getString("uid")
-    if (uid == user.optString("uid")) return
+    if (!user.optBoolean("canManageAccounts") || uid.isBlank() || uid == user.optString("uid")) return
     val path = "/api/admin/accounts/" + part(uid)
     if (account.optBoolean("isActive") && user.optBoolean("canDelegatePublishing")) {
         val grant = !account.optBoolean("canPublishBulletins")
@@ -39,10 +39,15 @@ internal fun AccountActions(
     OutlinedTextField(confirmation, { confirmation = it.take(128) }, Modifier.fillMaxWidth(),
         enabled = !busy, label = { Text("تأكيد كلمة المرور") }, singleLine = true,
         visualTransformation = PasswordVisualTransformation())
-    if (password.length in 1..11) Text("أدخل 12 حرفًا على الأقل.")
+    if (password.isNotEmpty() && (password.isBlank() || password.length < 12)) Text("أدخل 12 حرفًا على الأقل، ولا تستخدم المسافات وحدها.")
     if (confirmation.isNotEmpty() && password != confirmation) Text("كلمتا المرور غير متطابقتين.")
     Button(
-        enabled = !busy && reason.isNotBlank() && password.length in 12..128 && password == confirmation,
-        onClick = { save("$path/password", "PUT", JSONObject().put("password",password).put("reason",reason)) }
+        enabled = !busy && validReset(reason,password,confirmation),
+        onClick = {
+            val payload = JSONObject().put("password",password).put("reason",reason.trim())
+            password = ""
+            confirmation = ""
+            save("$path/password", "PUT", payload)
+        }
     ) { Text("حفظ كلمة المرور وإنهاء جلسات الحساب") }
 }
