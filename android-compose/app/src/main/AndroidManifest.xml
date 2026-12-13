@@ -1,10 +1,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application android:label="منصة أبين للمراسلات" android:icon="@drawable/main" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".CitizenActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout"/>
-        <activity android:name=".StaffActivity" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout">
+        <activity android:name=".StaffActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout"/>
+        <service android:name=".FeedJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <activity android:name=".NewsActivity" android:exported="false"/>
+        <activity-alias android:name="${applicationId}.Standard" android:targetActivity=".NewsActivity" android:enabled="true" android:exported="true" android:icon="@drawable/main">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name="${applicationId}.Gold" android:targetActivity=".NewsActivity" android:enabled="false" android:exported="true" android:icon="@drawable/map_gold">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="${applicationId}.Mint" android:targetActivity=".NewsActivity" android:enabled="false" android:exported="true" android:icon="@drawable/map_mint">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
     </application>
 </manifest>

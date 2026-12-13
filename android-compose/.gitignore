@@ -3,3 +3,7 @@
 local.properties
 build/
 .idea/
+
+google-services.json
+*.jks
+*.keystore

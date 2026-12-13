@@ -3,7 +3,6 @@ package org.abyan.correspondence
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import java.net.HttpURLConnection
@@ -17,10 +16,15 @@ internal fun connection(path: String): HttpURLConnection =
         instanceFollowRedirects = false
     }
 
-internal val AbyanBackdrop = Brush.linearGradient(listOf(Color(0xff3a7488), Color(0xff0c292c), Color(0xff48775d)))
-internal val AbyanPanel = Brush.linearGradient(listOf(Color(0xffedfafa), Color(0xffd0e9e3)))
-private val colors = lightColorScheme(primary = Color(0xff145650), secondary = Color(0xff346b74),
-    surface = Color(0xfff3fcff), onSurface = Color(0xff123d43), outline = Color(0xff779698))
+private val colors = darkColorScheme(
+    primary = Accent, onPrimary = Color(0xff113c3f), secondary = Accent,
+    background = Color(0xff123539), surface = Color(0xff163a3e), onSurface = Milk,
+    onSurfaceVariant = Color(0xffd0e4e3), outline = Color(0xff89a9ab),
+    surfaceContainer = Color(0xff20474a), surfaceContainerHigh = Color(0xff264e51)
+)
 @Composable internal fun AbyanTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colors, shapes = Shapes(large = RoundedCornerShape(22.dp)), content = content)
+    MaterialTheme(colorScheme = colors, shapes = Shapes(large = RoundedCornerShape(22.dp),
+        extraLarge = RoundedCornerShape(22.dp))) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Milk, content = content)
+    }
 }

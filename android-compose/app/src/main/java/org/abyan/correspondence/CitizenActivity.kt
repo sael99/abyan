@@ -115,7 +115,7 @@ class CitizenActivity:ComponentActivity(){
                         CitizenApi.upload(contentResolver,pending.getJSONObject(0),creds)
                         pending.remove(0);data.put("files",pending);raw=data.toString();persist(raw)
                     }
-                    
+                    DevicePush.account(applicationContext,"citizen",creds,false)
                     message="تم استلام الطلب وجميع مرفقاته."
                 }catch(e:Exception){if(e is CancellationException)throw e;message=e.message?:"تعذّر إتمام الإرسال."}finally{busy=false}
             }
@@ -209,7 +209,7 @@ class CitizenActivity:ComponentActivity(){
                 Field("رقم الطلب",reference,28){reference=it;result=null;verified=null}
                 Field(if(reference.startsWith("CIT-",true))"رمز المتابعة السابق" else "رقم الجوال",secret,32,keyboard=if(reference.startsWith("CIT-",true))KeyboardType.Password else KeyboardType.Phone){secret=it;result=null;verified=null}
                 GlassButton("عرض حالة الطلب",Modifier.fillMaxWidth(),true){
-                    run{val creds=credentials();result=null;verified=null;result=CitizenApi.json("track",creds);verified=creds}
+                    run{val creds=credentials();result=null;verified=null;result=CitizenApi.json("track",creds);verified=creds;DevicePush.account(applicationContext,"citizen",creds,false)}
                 }
             }else CircularProgressIndicator()
             if(message.isNotEmpty())Text(message,color=Accent)
@@ -234,4 +234,3 @@ class CitizenActivity:ComponentActivity(){
         }
     }
 }
-

@@ -46,20 +46,21 @@ class StaffActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 AbyanTheme {
-                    Column(Modifier.fillMaxSize().background(AbyanBackdrop).safeDrawingPadding()
-                        .imePadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(shape = MaterialTheme.shapes.large, color = Color(0xffedfafa)) {
-                            Text("منصة أبين للمراسلات الحكومية", Modifier.fillMaxWidth().padding(16.dp),
+                    Box(Modifier.fillMaxSize()) {
+                        Landscape(rotate = false)
+                        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                            Text("منصة أبين للمراسلات الحكومية", Modifier.fillMaxWidth()
+                                .background(Color(0xd014373a)).padding(12.dp),
                                 style = MaterialTheme.typography.titleLarge)
-                        }
-                        Column(Modifier.fillMaxWidth().weight(1f).background(AbyanPanel, MaterialTheme.shapes.large)
-                            .padding(16.dp)) {
-                            var verifying by remember { mutableStateOf(false) }
-                            if (verifying) VerificationDialog { verifying = false }
-                            TextButton(onClick = { verifying = true }) { Text("التحقق الإلكتروني من صحة المراسلات") }
-                            if (token.isEmpty()) Login()
-                            else if (!online) Text("انقطع الاتصال. سيُعاد التحقق من الجلسة عند عودة الإنترنت.")
-                            else key(token) { Workspace() }
+                            GlassPanel(Modifier.padding(8.dp).weight(1f)) {
+                                var verifying by remember { mutableStateOf(false) }
+                                if (verifying) VerificationDialog { verifying = false }
+                                if (token.isEmpty()) {
+                                    TextButton(onClick = { verifying = true }) { Text("التحقق الإلكتروني من صحة المراسلات") }
+                                    Login()
+                                } else if (!online) Text("انقطع الاتصال. سيُعاد التحقق من الجلسة عند عودة الإنترنت.")
+                                else key(token) { Workspace() }
+                            }
                         }
                     }
                 }
@@ -75,6 +76,8 @@ class StaffActivity : ComponentActivity() {
     }
     override fun onDestroy() { network.unregisterNetworkCallback(callback); super.onDestroy() }
     private fun signOut() {
+        DevicePush.account(this, "staff", JSONObject().put("session", token), true)
+        pendingLetter = null
         token = ""
     }
     @Composable private fun Login() {
@@ -82,7 +85,7 @@ class StaffActivity : ComponentActivity() {
         var password by remember { mutableStateOf("") }
         var office by remember { mutableStateOf("") }
         var role by remember { mutableStateOf("clerk") }
-        var byOffice by remember { mutableStateOf(false) }
+        var byOffice by remember { mutableStateOf(true) }
         var offices by remember { mutableStateOf(emptyList<JSONObject>()) }
         var refresh by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf("") }
@@ -93,6 +96,7 @@ class StaffActivity : ComponentActivity() {
             catch(e: CancellationException){throw e} catch(e:Exception){error=staffMessage(e)}
         }
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text("دخول الموظفين", style = MaterialTheme.typography.headlineMedium)
             Text("الجمهورية اليمنية - السلطة المحلية بمحافظة أبين",style=MaterialTheme.typography.titleMedium)
             Text("البوابة الرسمية لتداول المخاطبات والمذكرات الإدارية بين مكاتب المحافظة",style=MaterialTheme.typography.bodySmall)
             if(!online) Text("تسجيل الدخول متاح عند الاتصال بالإنترنت.")
@@ -122,7 +126,9 @@ class StaffActivity : ComponentActivity() {
     }
 
     @Composable private fun ColumnScope.Workspace(){
-        var section by remember { mutableStateOf("inbox") }
+        var verifyingLetter by remember { mutableStateOf(false) }
+        if (verifyingLetter) VerificationDialog { verifyingLetter=false }
+        var section by remember { mutableStateOf("home") }
         var letter by remember { mutableStateOf(pendingLetter) }
         LaunchedEffect(pendingLetter){pendingLetter?.let{letter=it}}
         var priority by remember { mutableStateOf("") }
@@ -148,6 +154,9 @@ class StaffActivity : ComponentActivity() {
             data=null;error=""
             try {
                 val me=staffRequest("/api/auth/me",token).getJSONObject("user")
+                if (profile == null && !me.optBoolean("mustChangePassword")) {
+                    DevicePush.account(this@StaffActivity, "staff", JSONObject().put("session", token), false)
+                }
                 profile=me
                 if(me.optBoolean("mustChangePassword")){section="password";letter=null;return@LaunchedEffect}
                 if(officeNames.isEmpty())officeNames=staffRequest("/api/offices",token).optJSONArray("offices").records().map{it.getString("id") to it.optString("nameAr")}
@@ -259,6 +268,7 @@ class StaffActivity : ComponentActivity() {
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 boxes.entries.take(2).forEach{(key,label)->GlassButton(label,Modifier.weight(1f),primary=key=="inbox"){query="";search="";page=1;section=key}}
             }
+            TextButton(onClick={verifyingLetter=true}) { Text("التحقق الإلكتروني من صحة المراسلات") }
             TextButton(onClick={section="archive"}){Text("أرشيف المكتب")}
             StaffSections(profile!!).forEach { (key,label) -> GlassButton(label,Modifier.fillMaxWidth().padding(vertical=3.dp)){section=key} }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
         }
