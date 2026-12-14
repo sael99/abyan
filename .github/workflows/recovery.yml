@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           pg() { docker exec -i ${{ job.services.postgres.id }} "$@"; }
           pg psql -U postgres -c "CREATE USER qa16 WITH CREATEDB PASSWORD 'OnlyEphemeral16'"
-          node standalone.mjs
+          node --import tsx standalone.mjs
           db=$(cat isolated.db)
           [[ "$db" =~ ^wf_[0-9a-f]{32}$ ]]
           pg pg_dump -U postgres -Fc "$db" > isolated.dump
