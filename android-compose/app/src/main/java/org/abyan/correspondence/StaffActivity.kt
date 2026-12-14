@@ -250,9 +250,9 @@ class StaffActivity : ComponentActivity() {
             rememberLazyListState()
         }
         var refresh by remember { mutableIntStateOf(0) }
-        var input by remember(section,letter) { mutableStateOf("") }
-        var confirmation by remember(section,letter) { mutableStateOf("") }
-        var oldPassword by remember(section,letter) { mutableStateOf("") }
+        val passwordVisible = remember { mutableStateOf(false) }
+        fun requestPasswordChange() { passwordVisible.value = true }
+        fun dismissPasswordChange() { passwordVisible.value = false }
         var busy by remember { mutableStateOf(false) }
         var action by remember(letter){mutableStateOf("")}
         val scope=rememberCoroutineScope()
@@ -267,8 +267,8 @@ class StaffActivity : ComponentActivity() {
                     DevicePush.account(this@StaffActivity, "staff", JSONObject().put("session", token).put("uid",me.optString("uid")), false)
                 }
                 profile=me
-                if(me.optBoolean("mustChangePassword")){section="password";letter=null;return@LaunchedEffect}
-                if (section !in boxes && section != "password" && section != "home" && section !in StaffSections(me)) {
+                if(me.optBoolean("mustChangePassword")){letter=null;return@LaunchedEffect}
+                if (section !in boxes && section != "home" && section !in StaffSections(me)) {
                     section = "home"
                     letter = null
                     pendingLetter = null
@@ -315,21 +315,22 @@ class StaffActivity : ComponentActivity() {
         if (!busy && profile?.optBoolean("mustChangePassword") != true) {
             val screens = linkedMapOf("home" to "الرئيسية").apply { putAll(boxes); putAll(StaffSections(profile!!)); put("password","تغيير كلمة المرور") }
             StaffChoice("انتقل إلى شاشة", section, screens.toList()) { next ->
-                letter=null; pendingLetter=null; section=next; page=1; query=""; search=""
+                if (next == "password") requestPasswordChange() else { letter=null; pendingLetter=null; section=next; page=1; query=""; search="" }
             }
         }
-        if(section=="password"){
-          Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(oldPassword,{oldPassword=it},label={Text("كلمة المرور الحالية")},visualTransformation=PasswordVisualTransformation())
-            OutlinedTextField(input,{input=it},label={Text("كلمة المرور الجديدة")},visualTransformation=PasswordVisualTransformation())
-            val mismatch = confirmation.isNotEmpty() && confirmation != input
-            OutlinedTextField(confirmation,{confirmation=it},label={Text("تأكيد كلمة المرور الجديدة")},singleLine=true,
-                isError=mismatch,visualTransformation=PasswordVisualTransformation())
-            if (mismatch) Text("كلمتا المرور غير متطابقتين.",color=MaterialTheme.colorScheme.error)
-            Text("اختر كلمة مرور جديدة من 12 إلى 128 حرفًا تختلف عن الحالية.")
-            val valid = oldPassword.length in 1..128 && input.isNotBlank() && input.length in 12..128 && oldPassword != input && input == confirmation
-            Button(enabled=!busy&&valid,onClick={mutate("/api/auth/password","PUT",JSONObject().put("password",input).put("currentPassword",oldPassword)){signOut()}}){Text("حفظ وتسجيل الدخول مجددًا")}
-          }
+        val required = profile?.optBoolean("mustChangePassword") == true
+        PasswordPrompt(
+            visible = passwordVisible,
+            required = required,
+            token = token,
+            dismiss = { dismissPasswordChange() },
+            signedOut = { signOut() },
+            logout = {
+                dismissPasswordChange()
+                mutate("/api/auth/logout","POST",null){signOut()}
+            }
+        )
+        if (required) {
             return
         }
         if(data==null){if(error.isBlank())CircularProgressIndicator();return}
@@ -471,7 +472,7 @@ class StaffActivity : ComponentActivity() {
             }
             TextButton(onClick={verifyingLetter=true}) { Text("التحقق الإلكتروني من صحة المراسلات") }
             TextButton(onClick={section="archive"}){Text("أرشيف المكتب")}
-            StaffSections(profile!!).forEach { (key,label) -> GlassButton(label,Modifier.fillMaxWidth().padding(vertical=3.dp)){section=key} }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
+            StaffSections(profile!!).forEach { (key,label) -> GlassButton(label,Modifier.fillMaxWidth().padding(vertical=3.dp)){section=key} }; TextButton(onClick={requestPasswordChange()}){Text("تغيير كلمة المرور")} }
         }
         }
         if(letter==null && !compact)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
@@ -499,9 +500,59 @@ class StaffActivity : ComponentActivity() {
     }
 }
 
-
-
-
-
-
-
+@Composable
+private fun PasswordPrompt(
+    visible: State<Boolean>, required: Boolean, token: String,
+    dismiss: () -> Unit, signedOut: () -> Unit, logout: () -> Unit
+) {
+    if (!required && !visible.value) return
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val valid = current.length in 1..128 && next.isNotBlank() && next.length in 12..128 &&
+        current != next && next == repeat
+    val mismatch = repeat.isNotEmpty() && next != repeat
+    val masking = PasswordVisualTransformation()
+    AlertDialog(
+        onDismissRequest = { if (!busy && !required) dismiss() },
+        title = { Text("تغيير كلمة المرور") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(current, { current = it }, enabled = !busy, singleLine = true,
+                    label = { Text("كلمة المرور الحالية") }, visualTransformation = masking)
+                OutlinedTextField(next, { next = it }, enabled = !busy, singleLine = true,
+                    label = { Text("كلمة المرور الجديدة") }, visualTransformation = masking)
+                OutlinedTextField(repeat, { repeat = it }, enabled = !busy, singleLine = true,
+                    label = { Text("تأكيد كلمة المرور الجديدة") }, visualTransformation = masking, isError = mismatch)
+                if (mismatch) Text("كلمتا المرور غير متطابقتين.", color = MaterialTheme.colorScheme.error)
+                Text("اختر كلمة مرور جديدة من 12 إلى 128 حرفًا تختلف عن الحالية.")
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            Button(enabled = valid && !busy, onClick = {
+                busy = true
+                error = ""
+                scope.launch {
+                    try {
+                        staffRequest("/api/auth/password", token, "PUT",
+                            JSONObject().put("password", next).put("currentPassword", current))
+                        signedOut()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (e is StaffError && e.status == 401) signedOut() else error = staffMessage(e)
+                    } finally { busy = false }
+                }
+            }) { Text("حفظ وتسجيل الدخول مجددًا") }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = { if (required) logout() else dismiss() }) {
+                Text(if (required) "تسجيل الخروج" else "إلغاء")
+            }
+        }
+    )
+}

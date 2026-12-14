@@ -49,6 +49,9 @@ private fun publication(entry:JSONObject):String {
             "bulletins" -> entry?.optJSONObject("draft")
             else -> entry
         }?:JSONObject()
+        // Keep the draft controls stable when the preview subtree is inserted or removed.
+        var reason by remember(group, selected) { mutableStateOf("") }
+        var status by remember(group, selected) { mutableStateOf(obj.optString("status","draft")) }
         val values=remember{mutableStateMapOf<String,String>()}
         val fields=when(group){
             "bulletins"->mapOf("title" to "العنوان","summary" to "الملخص","body" to "النص","issuer" to "الجهة المصدرة","deadline" to "الموعد")
@@ -118,9 +121,9 @@ private fun publication(entry:JSONObject):String {
         if (!described) Text("أضف وصفًا لكل صورة.")
         val ready = enabled && described && !invalid
         if(!bulletin){
-            var reason by remember{mutableStateOf("")}
+
             OutlinedTextField(reason,{reason=it.take(1000)},enabled=enabled,label={Text("سبب التغيير *")})
-            var status by remember{mutableStateOf(obj.optString("status","draft"))}
+
             StaffChoice("حالة النشر",status,listOf("draft" to "مسودة","published" to "منشور","archived" to "مؤرشف")){if(enabled)status=it}
             Button(enabled=ready && reason.isNotBlank(),onClick={save("/api/admin/content/"+group,"PUT",payload.put("id",selected).put("status",status).put("revision",obj.optInt("revision")).put("reason",reason))}){Text("حفظ المحتوى")}
         }else{
