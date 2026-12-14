@@ -318,8 +318,8 @@ class StaffActivity : ComponentActivity() {
                 letter=null; pendingLetter=null; section=next; page=1; query=""; search=""
             }
         }
-        if(section=="password"){
-          Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+          if (section == "password") Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(oldPassword,{oldPassword=it},label={Text("كلمة المرور الحالية")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(input,{input=it},label={Text("كلمة المرور الجديدة")},visualTransformation=PasswordVisualTransformation())
             val mismatch = confirmation.isNotEmpty() && confirmation != input
@@ -329,14 +329,14 @@ class StaffActivity : ComponentActivity() {
             Text("اختر كلمة مرور جديدة من 12 إلى 128 حرفًا تختلف عن الحالية.")
             val valid = oldPassword.length in 1..128 && input.isNotBlank() && input.length in 12..128 && oldPassword != input && input == confirmation
             Button(enabled=!busy&&valid,onClick={mutate("/api/auth/password","PUT",JSONObject().put("password",input).put("currentPassword",oldPassword)){signOut()}}){Text("حفظ وتسجيل الدخول مجددًا")}
-          }
-            return
-        }
-        if(data==null){if(error.isBlank())CircularProgressIndicator();return}
+          } else if (data == null) {
+            if (error.isBlank()) CircularProgressIndicator()
+          } else {
+
         val currentLetter = data?.optJSONObject("letter")
-        if (letter != null && currentLetter?.optString("id") != letter) { CircularProgressIndicator(); return }
-        Column(Modifier.weight(1f).fillMaxWidth()){
-        if(letter!=null){
+        if (letter != null && currentLetter?.optString("id") != letter) {
+            CircularProgressIndicator()
+        } else if (letter != null) {
             val item=requireNotNull(currentLetter)
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(item.optString("title"),style=MaterialTheme.typography.headlineSmall)
@@ -474,9 +474,9 @@ class StaffActivity : ComponentActivity() {
             StaffSections(profile!!).forEach { (key,label) -> GlassButton(label,Modifier.fillMaxWidth().padding(vertical=3.dp)){section=key} }; TextButton(onClick={section="password"}){Text("تغيير كلمة المرور")} }
         }
         }
-        if(letter==null && !compact)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-            listOf("home" to "الرئيسية","inbox" to "الوارد","outbox" to "الصادر").forEach{(key,label)->
-                val active = section == key
+        }
+        if(section!="password" && data!=null && letter==null && !compact)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+            listOf("home" to "الرئيسية","inbox" to "الوارد","outbox" to "الصادر").forEach{(key,label)-> val active = section == key
                 TextButton(modifier=Modifier.weight(1f).semantics { selected = active },
                     colors=ButtonDefaults.textButtonColors(containerColor=if(active) Accent else Color.Transparent,
                         contentColor=if(active) Color(0xff113c3f) else Milk),
