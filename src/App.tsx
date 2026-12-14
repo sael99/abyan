@@ -136,7 +136,7 @@ const AppContent: React.FC = () => {
         <main className="correspondence-main min-w-0 w-full py-6">
           {selectedLetterId ? (
             <>
-              {statusInfo?.firestoreDatabaseId === 'PostgreSQL' && <LetterFollowup key={selectedLetterId} letterId={selectedLetterId} />}
+              {statusInfo?.firestoreDatabaseId === 'PostgreSQL' && <LetterFollowup key={"followup-" + selectedLetterId} letterId={selectedLetterId} />}
             <LetterDetailsPage
               key={selectedLetterId}
               letterId={selectedLetterId}

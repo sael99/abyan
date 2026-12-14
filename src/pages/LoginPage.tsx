@@ -1,4 +1,4 @@
-const citizenPortalUrl = import.meta.env.VITE_ABYAN_CITIZEN_URL || (import.meta.env.DEV ? 'http://127.0.0.1:5174/citizen' : '');
+const citizenPortalUrl = import.meta.env.VITE_ABYAN_CITIZEN_URL || (import.meta.env.DEV ? 'http://127.0.0.1:5174/citizen' : '/citizen/');
 
 import { ArrowRight, CheckCircle2, FileText, Info, Lock, Mail, Shield } from 'lucide-react';
 import React, { useEffect, useState } from 'react';

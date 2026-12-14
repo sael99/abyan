@@ -76,7 +76,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
   const [modalType, setModalType] = useState<
     'submit' | 'return' | 'approve' | 'send' | 'forward' | 'archive' | 'unarchive' | null
   >(null);
-  const [forwardTargetOffice, setForwardTargetOffice] = useState<OfficeId>('finance');
+  const [forwardTargetOffice, setForwardTargetOffice] = useState<OfficeId | ''>('');
 
   const fetchDetails = async () => {
     if (!token) return;
@@ -337,7 +337,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
 
   // Available forward targets from full offices list
   const availableForwardTargets = offices.filter(
-    o => o.id !== 'sensitive_complaints' && o.id !== 'governor_finance' && o.id !== letter.sourceOfficeId && !letter.receivedOffices.includes(o.id)
+    o => o.isActive !== false && o.id !== 'sensitive_complaints' && o.id !== 'governor_finance' && o.id !== letter.sourceOfficeId && !letter.receivedOffices.includes(o.id)
   );
 
   return (
@@ -904,7 +904,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
             {/* 4. إحالة واردة لمكتب إضافي (لمدير المكتب المستلم أثناء sent) */}
             {letter.status === 'sent' && !letter.caseStep && !caseView && !isSourceOffice && isManager && availableForwardTargets.length > 0 && (
               <button
-                onClick={() => setModalType('forward')}
+                onClick={() => { setForwardTargetOffice(''); setModalType('forward'); }}
                 className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg shadow-sm transition cursor-pointer"
               >
                 <Forward className="w-4 h-4" />
@@ -978,11 +978,11 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">الجهة المحال إليها:</label>
               <select
-                value={forwardTargetOffice}
+                value={availableForwardTargets.some(o => o.id === forwardTargetOffice) ? forwardTargetOffice : ''} disabled={actionLoading}
                 onChange={(e) => setForwardTargetOffice(e.target.value as OfficeId)}
                 className="w-full p-2.5 text-xs font-bold rounded-lg border border-slate-300 bg-white"
               >
-                {availableForwardTargets.map((t) => (
+                <option value="" disabled>اختر الجهة المحال إليها</option>{availableForwardTargets.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.nameAr}
                   </option>
@@ -1000,8 +1000,8 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => handleAction('forward', 'POST', { targetOfficeId: forwardTargetOffice })}
-                disabled={actionLoading}
+                onClick={() => { if (!actionLoading && availableForwardTargets.some(o => o.id === forwardTargetOffice)) handleAction('forward', 'POST', { targetOfficeId: forwardTargetOffice }); }}
+                disabled={actionLoading || !availableForwardTargets.some(o => o.id === forwardTargetOffice)}
                 className="px-5 py-2 text-xs font-bold text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg cursor-pointer"
               >
                 {actionLoading ? 'جاري الإحالة...' : 'تأكيد الإحالة الرسمية'}
