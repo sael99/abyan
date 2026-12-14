@@ -204,6 +204,7 @@ class CitizenActivity:ComponentActivity(){
                     if(f.optBoolean("sensitive")){
                         Choice("الجهة المشكو منها",f.text("complainedOfficeId"),options){update("complainedOfficeId",it)}
                         Field("بيانات تُحجب عن نسخة المراجعة",f.text("redactionTerms"),1000,true){update("redactionTerms",it)}
+                        Text("قد تبقى بعض الأسماء والأرقام ظاهرة بعد الحجب الآلي. تجنّب إرفاق بيانات شخصية غير ضرورية.")
                     }
                 }
                 var coords by rememberSaveable{mutableStateOf(f.text("latitude").isNotEmpty())}

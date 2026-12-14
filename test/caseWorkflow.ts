@@ -235,6 +235,33 @@ async function testWorkflow() {
       console.log('✓ Citizen complaint and suggestion, office isolation, internal opinions and public reply.');
     }
 
+    async function checkApprovalGuard(id: string, sender: string) {
+      if (withEmulators) return;
+      const { localLettersMap } = await import('../server/lettersService.js');
+      const original = localLettersMap.get(id)!;
+      const signature = original.digitalSignature!;
+      const variants = [
+        { digitalSignature: undefined },
+        ...[
+          { algorithm: 'legacy' }, { signatureHash: '' }, { signatureHash: 'ABY-SIG-' + '0'.repeat(64) },
+          { signedByUid: '' }, { signedByUid: 'different' }, { signedAt: '2020-01-01T00:00:00Z' },
+          { officeId: undefined },
+        ].map(fields => ({ digitalSignature: { ...signature, ...fields } })),
+        { body: original.body + ' changed' },
+      ];
+      try {
+        for (const change of variants) {
+          localLettersMap.set(id, { ...structuredClone(original), ...change });
+          await request(sender, route(id) + '/send', 409, 'POST');
+          assert.equal(localLettersMap.get(id)?.status, 'approved');
+          assert.equal(localLettersMap.get(id)?.sentAt, undefined);
+        }
+      } finally {
+        localLettersMap.set(id, original);
+      }
+      console.log('Approval guard passed', variants.length, 'rejections for', sender);
+    }
+
     async function approve(id: string, clerk: string, manager: string) {
       await request(clerk, route(id) + '/submit', 200, 'POST');
       await request(manager, route(id) + '/approve', 200, 'POST');
@@ -274,6 +301,7 @@ async function testWorkflow() {
     await request('finance.manager', route(ordinary.id), 404);
     if (!withEmulators) await request('edu.clerk2', route(ordinary.id) + '/send', 403, 'POST');
     assert.match(approvedOrdinary.digitalSignature.signatureHash, /^ABY-SIG-[A-F0-9]{64}$/);
+    await checkApprovalGuard(ordinary.id, 'edu.manager');
     await request('edu.manager', route(ordinary.id) + '/send', 200, 'POST');
     assert.equal((await request('finance.manager', route(ordinary.id), 200)).letter.status, 'sent');
     const financeInbox = await request('finance.manager', '/letters?box=inbox', 200);
@@ -284,6 +312,7 @@ async function testWorkflow() {
     });
     await request(governor, route(initial.id), 404);
     await approve(initial.id, health, 'health.manager');
+    await checkApprovalGuard(initial.id, health);
     await request(health, route(initial.id) + '/send', 200, 'POST');
     const { caseView: opened } = await request(governor, route(initial.id), 200);
     assert.equal(opened.status, 'awaiting_governor');

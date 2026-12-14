@@ -168,7 +168,7 @@ internal fun CitizenRedactionEditor(path: String, token: String, name: String, p
             Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge)
-                Text("راجع الحجب الآلي قبل استخدام النسخة. أضف مستطيلاً بتحديد زاويتين متقابلتين على المعاينة، أو أدخل النسب من أعلى يسار الصفحة.")
+                Text("تحقّق من الأسماء والأرقام مثل ١٢٣٤ في كل صفحة. قد يفوتها الحجب الآلي. أضف مستطيلاً بتحديد زاويتين متقابلتين على المعاينة، أو أدخل النسب من أعلى يسار الصفحة.")
                 TextButton(enabled = !busy, onClick = close) { Text("إغلاق") }
                 OutlinedButton(enabled = !busy, onClick = { load(false) }) { Text("معاينة آخر نسخة محفوظة") }
                 if (busy) CircularProgressIndicator()

@@ -190,6 +190,7 @@ export function CaseArchivePage({ onOpenLetter, offices }: Props) {
       {error && <p role="alert" className="rounded bg-rose-50 p-3 text-rose-800">{error}</p>}
       {!cases && !error && <p role="status">جارٍ تحميل الأرشيف…</p>}
       {ocrPending && <p role="status" className="text-sm text-slate-600">جارٍ فهرسة النص من بعض المرفقات. تتحدث النتائج تلقائيًا.</p>}
+      {/\p{Nd}/u.test(query) && <p className="rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-950">قد تخطئ القراءة الآلية في أرقام المرفقات المصوّرة، خصوصًا الأرقام المكتوبة مثل ١٢٣٤. جرّب البحث بالموضوع وتحقّق من الرقم في الأصل.</p>}
       {ocrFailed > 0 && <p className="text-sm text-amber-800">تعذّرت قراءة النص آليًا من {ocrFailed} مرفق.</p>}
       {visible?.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-5">لا توجد معاملات مغلقة تطابق البحث.</p>}
       <ul className="space-y-2">

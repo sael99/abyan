@@ -212,6 +212,7 @@ private fun detailTime(value:String):String = runCatching {
             file.optString("mimeType")=="application/pdf",expired) { editing=null }
     }
     Text("المرفقات وأدلة المعالجة · ${files.size}",style=MaterialTheme.typography.titleMedium)
+    if (sensitive && manager && files.isNotEmpty()) Text("قد يُبقي الحجب الآلي أسماءً أو أرقامًا ظاهرة، خصوصًا الأرقام المكتوبة مثل ١٢٣٤. راجع كل صفحة قبل مشاركة النسخة واحجب ما تبقّى يدويًا.")
     if(fileMessage.isNotBlank())Text(fileMessage)
     files.forEach{f->
         val visibility=when{

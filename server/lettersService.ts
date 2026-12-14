@@ -458,10 +458,10 @@ export async function returnLetterToDraft(
 
 // An internal digest detects changes before dispatch. It is not a digital signature.
 const digestVersion = 'SHA-256 / approval-v1';
-async function approvalDigest(letter: Letter, approver: string, at: string) {
-  const files = await getAttachmentsForLetter(letter.id, true);
+async function approvalDigest(letter: Letter, approver: string, at: string, snapshot?: Attachment[]) {
+  const files = snapshot ?? await getAttachmentsForLetter(letter.id, true);
   const manifest = [];
-  for (const file of files.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
+  for (const file of [...files].sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
     const data = await getPrivateAttachmentStream(file.storagePath, file.id);
     if (!data) throw { status: 409, message: 'تعذر التحقق من مرفق المراسلة' };
     const hash = crypto.createHash('sha256');
@@ -474,6 +474,20 @@ async function approvalDigest(letter: Letter, approver: string, at: string) {
     Boolean(letter.isCircular), letter.priority, letter.confidentiality, letter.dueDate,
     paper ? [paper.sender, paper.reference, paper.receivedOn] : null, approver, at, manifest];
   return 'ABY-SIG-' + crypto.createHash('sha256').update(JSON.stringify(content)).digest('hex').toUpperCase();
+}
+
+export async function requireCurrentApproval(letter: Letter, snapshot?: Attachment[]): Promise<void> {
+  const approval = letter.digitalSignature;
+  if (approval?.algorithm !== digestVersion || typeof approval.signedByUid !== 'string' ||
+      !approval.signedByUid.trim() || approval.officeId !== letter.sourceOfficeId ||
+      typeof approval.signedAt !== 'string' || approval.signedAt !== letter.approvedAt ||
+      !Number.isFinite(Date.parse(approval.signedAt)) || typeof approval.signatureHash !== 'string' ||
+      !/^ABY-SIG-[A-F0-9]{64}$/.test(approval.signatureHash)) {
+    throw { status: 409, message: 'تعذر التحقق من سجل الاعتماد. يلزم مراجعة المراسلة وإعادة اعتمادها قبل الإرسال.' };
+  }
+  if (approval.signatureHash !== await approvalDigest(letter, approval.signedByUid, approval.signedAt, snapshot)) {
+    throw { status: 409, message: 'تغير محتوى المراسلة أو مرفقاتها بعد الاعتماد' };
+  }
 }
 
 export async function approveLetter(letterId: string, caller: AppUser): Promise<Letter> {
@@ -576,11 +590,6 @@ export async function sendLetter(
     throw { status: 403, message: 'الإرسال مقتصر على المؤلف أو مدير المكتب المصدر' };
   }
   if (letter.paperIntake && letter.isCircular) throw { status: 400, message: 'لا يمكن تعميم قيد ورقي' };
-  const approval = letter.digitalSignature;
-  if (letter.status === 'approved' && approval?.algorithm === digestVersion &&
-      approval.signatureHash !== await approvalDigest(letter, approval.signedByUid ?? "", approval.signedAt ?? "")) {
-    throw { status: 409, message: 'تغير محتوى المراسلة أو مرفقاتها بعد الاعتماد' };
-  }
   if (letter.caseStep || isCaseRequest(letter)) {
     const result = await sendCaseLetter(letterId, caller);
     if (result.newlySent) notifyRecipients(result.letter);
@@ -590,6 +599,7 @@ export async function sendLetter(
   if (letter.status !== 'approved') {
     throw { status: 400, message: 'يجب اعتماد المراسلة أولاً من مدير المكتب قبل إرسالها' };
   }
+  await requireCurrentApproval(letter);
 
   const destination = letter.originalDestinationOfficeId;
   if (!letter.isCircular && allOffices && !allOffices.includes(destination)) throw {status:400, message:'الجهة المستلمة غير نشطة'};

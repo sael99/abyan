@@ -292,35 +292,96 @@ export function citizenRouter(registry: readonly Office[]): Router {
     res.json({request,events:events.docs.map(d=>d.data()),revealedPhone});
   }));
   router.post('/requests/:reference/files/:fileId/original',requireRole(['manager']),parseJson,endpoint((req,res)=>download(req,res,true)));
+  // Only serve a verified derivative. Legacy records without provenance must be regenerated.
+  const redactionLimit = 32 * 1024 * 1024;
+  const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+  const redactionKey = (reference: string, fileId: string) => 'citizen-redacted-' + reference + '-' + fileId;
+  const redactionName = (mime: string) => mime === 'application/pdf' ? 'redacted.pdf' : 'redacted.jpg';
+  function validCopy(record: FirebaseFirestore.DocumentData, reference: string, file: CitizenFile) {
+    const mime = file.mimeType === 'application/pdf' ? 'application/pdf' : 'image/jpeg';
+    return record.version === 2 && record.fileId === file.id && record.reference === reference &&
+      record.mimeType === mime && typeof record.id === 'string' && /^[a-f0-9-]{36}$/.test(record.id) &&
+      record.id !== file.id && Number.isSafeInteger(record.count) && record.count > 0 &&
+      Number.isSafeInteger(record.size) && record.size > 0 && record.size <= redactionLimit &&
+      /^[a-f0-9]{64}$/.test(record.sha256) && /^[a-f0-9]{64}$/.test(record.sourceSha256) &&
+      record.sha256 !== record.sourceSha256 &&
+      record.storagePath === 'letters/' + redactionKey(reference,file.id) + '/attachments/' + record.id +
+        (mime === 'application/pdf' ? '.pdf' : '.jpg');
+  }
+  async function readPrivateBytes(storagePath: string, id: string, size: number) {
+    if (!Number.isSafeInteger(size) || size <= 0 || size > redactionLimit) {
+      throw new RequestError(422,'تعذّر التحقق من حجم المرفق.');
+    }
+    const source = await getPrivateAttachmentStream(storagePath,id);
+    if (!source) throw new RequestError(404,'المرفق غير متاح.');
+    const chunks: Buffer[] = [];
+    let length = 0;
+    for await (const chunk of source.stream) {
+      const bytes = Buffer.from(chunk);
+      length += bytes.length;
+      if (length > size) throw new RequestError(422,'حجم المرفق غير مطابق للسجل.');
+      chunks.push(bytes);
+    }
+    if (length !== size) throw new RequestError(422,'المرفق غير مكتمل.');
+    return Buffer.concat(chunks,length);
+  }
   router.post('/requests/:reference/files/:fileId/redacted',requireRole(['manager']),parseJson,endpoint(async(req,res)=>{
-   const r=(await requests().doc(req.params.reference).get()).data() as StoredRequest;assertVisible(r,req);if(!r.sensitive)throw new RequestError(409,'الحجب للملفات الحساسة.');let masks;try{masks=validateMasks(req.body.masks);}catch(error){throw new RequestError(400,(error as Error).message);}
-   const file=r.files?.find(f=>f.id===req.params.fileId);if(!file)throw new RequestError(404,'المرفق غير موجود.');const saved=(await requests().doc(r.reference).collection('files').doc(file.id).get()).data();const source=saved&&await getPrivateAttachmentStream(saved.storagePath,file.id);if(!source)throw new RequestError(404,'المرفق غير موجود.');const chunks:Buffer[]=[];for await(const chunk of source.stream)chunks.push(Buffer.from(chunk));
-   try{const result=await redactCitizenFile(Buffer.concat(chunks),file.mimeType,r.redactionTerms??[],masks);
-    const db=citizenDatabase(), draft=db.doc('citizenRedactedFiles/'+r.reference+'-'+file.id);
-    const stored=await uploadPrivateAttachment('citizen-'+r.reference,result.bytes,'redacted.'+(result.mime==='application/pdf'?'pdf':'jpg'),result.mime,true);
-    let previous:{storagePath:string;id:string}|undefined;
+    const r=(await requests().doc(req.params.reference).get()).data() as StoredRequest;
+    assertVisible(r,req);
+    if(!r.sensitive)throw new RequestError(409,'الحجب للملفات الحساسة.');
+    let masks;
+    try{masks=validateMasks(req.body?.masks);}catch{throw new RequestError(400,'تحقق من عدد مناطق الحجب وإحداثياتها.');}
+    const file=r.files?.find(f=>f.id===req.params.fileId);
+    if(!file)throw new RequestError(404,'المرفق غير موجود.');
+    const db=citizenDatabase(), ref=requests(db).doc(r.reference);
+    const saved=(await ref.collection('files').doc(file.id).get()).data();
+    if(!saved || saved.id !== file.id || saved.mimeType !== file.mimeType || saved.size !== file.size)
+      throw new RequestError(404,'المرفق غير متاح.');
+    const original=await readPrivateBytes(saved.storagePath,file.id,file.size);
+    const redactError=()=>new RequestError(422,'تعذر تجهيز نسخة محجوبة آمنة. راجع المستند وحدد مناطق الحجب يدويًا ثم أعد المحاولة.');
+    let result;
+    try{result=await redactCitizenFile(original,file.mimeType,r.redactionTerms??[],masks);}
+    catch{throw redactError();}
+    if(!Number.isSafeInteger(result.count) || result.count < 1 || !Buffer.isBuffer(result.bytes) ||
+       !result.bytes.length || result.bytes.length > redactionLimit || result.bytes.includes(original) ||
+       result.mime !== (file.mimeType==='application/pdf'?'application/pdf':'image/jpeg')) throw redactError();
+    const draft=db.doc('citizenRedactedFiles/'+r.reference+'-'+file.id);
+    const stored=await uploadPrivateAttachment(redactionKey(r.reference,file.id),result.bytes,redactionName(result.mime),result.mime,true);
+    const record={...stored,reference:r.reference,fileId:file.id,version:2,count:result.count,
+      mimeType:result.mime,size:result.bytes.length,sha256:digest(result.bytes),sourceSha256:digest(original),
+      createdAt:new Date().toISOString(),createdBy:req.user!.uid};
+    if(!validCopy(record,r.reference,file) || stored.storagePath===saved.storagePath) throw redactError();
+    let previous: FirebaseFirestore.DocumentData | undefined;
     try {
       previous=await db.runTransaction(async tx=>{
-        const existing=(await tx.get(draft)).data() as {storagePath:string;id:string}|undefined;
-        tx.set(draft,{...stored,mimeType:result.mime,createdAt:new Date().toISOString(),createdBy:req.user!.uid});
+        const current=(await tx.get(ref)).data() as StoredRequest | undefined;
+        const reviewers=(await tx.get(db.doc('platform/citizenReviewers'))).data()?.uids ?? [];
+        if(!current?.sensitive || !canReadCitizen(current,req.user!,reviewers) ||
+           !current.files?.some(f=>f.id===file.id) || current.revision!==r.revision)
+          throw new RequestError(409,'تغيّر الطلب أو صلاحية المراجعة. أعد فتح الطلب.');
+        const existing=(await tx.get(draft)).data();
+        tx.set(draft,record);
         tx.create(db.collection('citizenAccessAudit').doc(randomUUID()),{reference:r.reference,actorUid:req.user!.uid,officeId:req.user!.officeId,action:'redacted_copy',reason:'نسخة محجوبة؛ مناطق الحجب: '+result.count,at:new Date().toISOString()});
         return existing;
       });
     } catch(error) { await deletePrivateAttachment(stored.storagePath,stored.id).catch(()=>{}); throw error; }
-    if(previous) await deletePrivateAttachment(previous.storagePath,previous.id).catch(()=>{});
-    res.set('Content-Type',result.mime);res.set('Content-Disposition','attachment; filename="redacted.'+(result.mime==='application/pdf'?'pdf':'jpg')+'"');res.send(result.bytes);
-   }catch(error){throw new RequestError(400,(error as Error).message);}
+    if(previous && validCopy(previous,r.reference,file) && previous.storagePath!==stored.storagePath && previous.storagePath!==saved.storagePath)
+      await deletePrivateAttachment(previous.storagePath,previous.id).catch(()=>{});
+    res.type(result.mime).set('Content-Disposition','attachment; filename="'+redactionName(result.mime)+'"').send(result.bytes);
   }));
   router.get('/requests/:reference/files/:fileId/redacted', requireRole(['manager']), endpoint(async(req,res)=>{
     const r=(await requests().doc(req.params.reference).get()).data() as StoredRequest;
     assertVisible(r,req);
-    if(!r.sensitive || !r.files?.some(file=>file.id===req.params.fileId)) throw new RequestError(404,'النسخة المنقحة غير موجودة.');
-    const record=(await citizenDatabase().doc('citizenRedactedFiles/'+r.reference+'-'+req.params.fileId).get()).data();
-    const source=record && await getPrivateAttachmentStream(record.storagePath,record.id);
-    if(!source) throw new RequestError(404,'لم تُجهز نسخة منقحة لهذا المرفق.');
+    const file=r.files?.find(f=>f.id===req.params.fileId);
+    if(!r.sensitive || !file) throw new RequestError(404,'النسخة المنقحة غير موجودة.');
+    const record=(await citizenDatabase().doc('citizenRedactedFiles/'+r.reference+'-'+file.id).get()).data();
+    if(!record) throw new RequestError(404,'لم تُجهز نسخة منقحة لهذا المرفق.');
+    const invalid=()=>new RequestError(409,'تعذّر التحقق من النسخة المحجوبة. أعد تجهيزها قبل التنزيل.');
+    if(!validCopy(record,r.reference,file)) throw invalid();
+    const bytes=await readPrivateBytes(record.storagePath,record.id,record.size);
+    if(digest(bytes)!==record.sha256) throw invalid();
     await auditSensitive(r,req.user!,'redacted_download');
-    res.type(record!.mimeType).set('Content-Disposition','attachment; filename="redacted.'+(record!.mimeType==='application/pdf'?'pdf':'jpg')+'"');
-    source.stream.on('error',()=>res.destroy());source.stream.pipe(res);
+    res.type(record.mimeType).set('Content-Disposition','attachment; filename="'+redactionName(record.mimeType)+'"').send(bytes);
   }));
   router.post('/requests/:reference/files',requireRole(['manager','clerk']),multipart,endpoint((req,res)=>attach(req,res,true)));
   router.get('/requests/:reference/files/:fileId/download',endpoint((req,res)=>download(req,res,true)));

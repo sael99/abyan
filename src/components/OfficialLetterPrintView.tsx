@@ -431,17 +431,17 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
               {/* Official Seal and Digital Signature */}
               <div className="letter-preview-signature text-center min-w-[240px] space-y-1">
                 <p className="text-xs font-bold text-slate-800">
-                  {letter.digitalSignature?.signerTitle || `مدير عام ${sourceOffice ? sourceOffice.nameAr : letter.sourceOfficeId}`}
+                  {letter.digitalSignature?.signerTitle || 'الاعتماد الإداري'}
                 </p>
                 {letter.digitalSignature ? (
                   <div className="border-2 border-emerald-600 bg-emerald-50/60 rounded-xl p-3 mt-1.5 shadow-2xs space-y-1 text-right">
                     <div className="flex items-center justify-between pb-1 border-b border-emerald-200">
                       <div className="flex items-center gap-1 text-emerald-800 font-bold text-xs">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>معتمد وموقع إلكترونياً</span>
+                        <span>سجل اعتماد داخل المنصة</span>
                       </div>
                       <span className="text-[9px] bg-emerald-100 text-emerald-900 font-mono px-1.5 py-0.5 rounded font-bold">
-                        {letter.digitalSignature.certificateSerial || 'CERT-ABY'}
+                        {letter.digitalSignature.certificateSerial || 'غير مسجّل'}
                       </span>
                     </div>
 
@@ -455,15 +455,16 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
                     )}
 
                     <div className="pt-1 border-t border-emerald-200/60 flex items-center justify-between text-[9px] font-mono text-emerald-900">
-                      <span>البصمة: {letter.digitalSignature.signatureHash.substring(0, 16)}...</span>
+                      <span>{letter.digitalSignature.algorithm === 'SHA-256 / approval-v1' && typeof letter.digitalSignature.signatureHash === 'string' && /^ABY-SIG-[A-F0-9]{64}$/.test(letter.digitalSignature.signatureHash)
+                        ? 'البصمة: ' + letter.digitalSignature.signatureHash.slice(8, 24) + '…' : 'بصمة غير متاحة أو سابقة'}</span>
                       <span>
-                        {new Date(letter.digitalSignature.signedAt).toLocaleDateString('ar-YE')}
+                        {Number.isFinite(Date.parse(letter.digitalSignature.signedAt)) ? new Date(letter.digitalSignature.signedAt).toLocaleDateString('ar-YE') : 'تاريخ غير مسجّل'}
                       </span>
                     </div>
                   </div>
                 ) : (
                   <div className="h-16 flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 rounded">
-                    (في انتظار الاعتماد الرسمي)
+                    {letter.status === 'draft' || letter.status === 'pending' ? '(في انتظار الاعتماد الرسمي)' : 'لا يتوفر سجل اعتماد'}
                   </div>
                 )}
               </div>

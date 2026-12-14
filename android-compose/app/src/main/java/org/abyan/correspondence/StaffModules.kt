@@ -142,6 +142,7 @@ internal fun StaffSections(user:JSONObject)=buildMap<String,String>{
         if(section=="cases"){
             if("retention" in StaffSections(user)) InlineStaffPolicy("retention",token,expired){version++}
             OutlinedTextField(archiveQuery,{archiveQuery=it.take(200)},label={Text("بحث في أرشيف المعاملات")})
+            if (archiveQuery.any { it.isDigit() }) Text("قد تخطئ القراءة الآلية في أرقام المرفقات المصوّرة، خصوصًا الأرقام المكتوبة مثل ١٢٣٤. جرّب البحث بالموضوع وتحقّق من الرقم في الأصل.")
             LaunchedEffect(archiveQuery){
                 kotlinx.coroutines.delay(250)
                 appliedQuery=archiveQuery.trim()

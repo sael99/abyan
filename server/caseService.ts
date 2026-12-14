@@ -1,5 +1,5 @@
 import { canAdministerPlatform } from './platformAccess.js';
-import { canUserAccessLetter } from './lettersService.js';
+import { canUserAccessLetter, requireCurrentApproval } from './lettersService.js';
 import { createHash } from 'node:crypto';
 import { getPrivateAttachmentStream } from './storage.js';
 import type { ArchiveVersion, ArchiveCorrection, RetentionReview } from '../shared/cases.js';
@@ -368,6 +368,7 @@ export function sendCaseLetter(letterId: string, caller: AppUser): Promise<{ let
     if (caller.officeId !== letter.sourceOfficeId || caller.role === 'reader') problem(403, 'إرسال المراسلة مقتصر على المكتب المصدر');
     if (letter.status === 'sent' && letter.caseId) return { letter, newlySent: false };
     if (letter.status !== 'approved') problem(400, 'يجب اعتماد المراسلة أولاً');
+    await requireCurrentApproval(letter, await repo.attachments(letter.id));
     const step = letter.caseStep ?? (isCaseRequest(letter) ? 'request' : undefined);
     if (!step || letter.isCircular) problem(409, 'المراسلة غير مؤهلة لمسار المعاملة');
     const now = new Date().toISOString();

@@ -538,7 +538,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
             {letter.body}
           </div>
 
-          {/* ختم التوقيع الإلكتروني والتحقق الرقمي المعتمد للمدير */}
+          {/* سجل الاعتماد الداخلي */}
           {letter.digitalSignature && (
             <div className="p-5 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border-2 border-emerald-500/80 rounded-2xl shadow-sm space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-200/80 pb-3">
@@ -550,25 +550,25 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-emerald-950">بيانات الاعتماد الإداري</span>
                       <span className="text-[10px] font-bold bg-emerald-200/80 text-emerald-900 px-2 py-0.5 rounded-full border border-emerald-300">
-                        معتمد رسمياً
+                        سجل داخل المنصة
                       </span>
                     </div>
                     <p className="text-xs text-slate-700 mt-0.5 font-semibold">
-                      {letter.digitalSignature.signerTitle || 'مدير عام المكتب المصدر بمحافظة أبين'}
+                      {letter.digitalSignature.signerTitle || 'صفة غير مسجّلة'}
                     </p>
                   </div>
                 </div>
 
                 <div className="text-left text-xs font-mono text-emerald-900 bg-white/80 px-3 py-1.5 rounded-lg border border-emerald-200">
                   <span className="text-[10px] text-slate-500 font-sans block">تاريخ الاعتماد:</span>
-                  <span className="font-bold">{formatDateYemen(letter.digitalSignature.signedAt)}</span>
+                  <span className="font-bold">{Number.isFinite(Date.parse(letter.digitalSignature.signedAt)) ? formatDateYemen(letter.digitalSignature.signedAt) : 'غير مسجّل'}</span>
                 </div>
               </div>
 
-              {/* شبكة تفاصيل الشهادة الرقمية وبيانات المستخدم المخزنة */}
+              {/* بيانات سجل الاعتماد */}
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                 <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100">
-                  <span className="text-[10px] text-slate-500 block mb-0.5">الموقع المعتمد (بيانات المستخدم):</span>
+                  <span className="text-[10px] text-slate-500 block mb-0.5">صاحب الاعتماد:</span>
                   <span className="font-bold text-slate-900">{letter.digitalSignature.signedByName}</span>
                   {letter.digitalSignature.signedByEmail && (
                     <span className="text-[10px] text-slate-500 font-mono block truncate">
@@ -580,7 +580,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                 <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100">
                   <span className="text-[10px] text-slate-500 block mb-0.5">معرّف المعتمِد:</span>
                   <span className="font-mono font-bold text-emerald-800">
-                    {letter.digitalSignature.certificateSerial || 'CERT-ABY-STORED'}
+                    {letter.digitalSignature.certificateSerial || 'غير مسجّل'}
                   </span>
                 </div>
 
@@ -614,7 +614,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
                     onClick={() => setShowPrintView(true)}
                     className="text-xs text-emerald-800 hover:text-emerald-950 font-bold underline cursor-pointer shrink-0"
                   >
-                    معاينة الختم في وثيقة A4 الرسمية
+                    معاينة سجل الاعتماد في وثيقة A4 الرسمية
                   </button>
                 </div>
               )}
