@@ -64,8 +64,35 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
     var candidates by remember(id){mutableStateOf(emptyList<JSONObject>())}
     var selected by remember(id){mutableStateOf(emptyList<String>())}
     var supplement by remember(id){mutableStateOf<JSONObject?>(null)}
-    val chooseSupplement=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri ->
-        if(uri!=null) try { supplement=CitizenApi.fileMeta(ctx.contentResolver,uri) } catch(e:Exception){failed(e)}
+    var fileRejected by remember(id) { mutableStateOf(false) }
+    var retryResponse by remember(id) { mutableStateOf(false) }
+    fun clearSupplement() {
+        supplement = null
+        fileRejected = false
+        message = ""
+    }
+    val chooseSupplement = key(id) {
+        androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && command == "respond" && !busy) {
+                // A failed replacement must never leave the previous file queued.
+                clearSupplement()
+                busy = true
+                scope.launch {
+                    try {
+                        supplement = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            CitizenApi.fileMeta(ctx.contentResolver, uri)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        fileRejected = true
+                        message = if (e is IllegalArgumentException) e.message.orEmpty() else "تعذّرت قراءة المرفق."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        }
     }
     LaunchedEffect(id, token){
         try {
@@ -238,7 +265,7 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
             Text(caseStepLabel(step) + if (step == "consultation") " · " + (names[option.optString("reviewerOffice")] ?: option.optString("reviewerOffice")) else "")
         }
     }
-    listOf(Triple("canRequestClarification","request","طلب استكمال بيانات"),Triple("canRespondToClarification","respond","استكمال البيانات"),Triple("canAcknowledge","acknowledge","تأكيد استلام الرد")).forEach{(field,key,label)->if(case?.optBoolean(field)==true)TextButton(onClick={command=key;supplement=null;note=""}){Text(label)}}
+    listOf(Triple("canRequestClarification","request","طلب استكمال بيانات"),Triple("canRespondToClarification","respond","استكمال البيانات"),Triple("canAcknowledge","acknowledge","تأكيد استلام الرد")).forEach{(field,key,label)->if(case?.optBoolean(field)==true)TextButton(enabled=!busy,onClick={command=key;clearSupplement();note=""}){Text(label)}}
     if(command.isNotEmpty()) androidx.compose.ui.window.Dialog(onDismissRequest={if(!busy) command=""}) {
         Surface(shape=MaterialTheme.shapes.large) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -253,11 +280,23 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
             val fid=file.getString("id")
             androidx.compose.foundation.layout.Row{Checkbox(fid in selected,{on->selected=if(on)selected+fid else selected-fid}, enabled = !busy && (fid in selected || selected.size < maxLetterAttachments));Text(file.optString("fileName"))}
         }
-        if (command == "respond" && supplement != null) TextButton(enabled = !busy, onClick = { supplement = null }) { Text("إزالة مرفق الاستكمال") }
+        if (command == "respond" && (supplement != null || fileRejected)) {
+            TextButton(enabled = !busy, onClick = { clearSupplement() }) {
+                Text(if (fileRejected) "المتابعة دون مرفق" else "إزالة مرفق الاستكمال")
+            }
+        }
         if(command=="respond") TextButton(enabled = !busy, onClick={chooseSupplement.launch(arrayOf("application/pdf","image/jpeg","image/png"))}){Text(supplement?.optString("name") ?: "إرفاق ملف الاستكمال")}
         if(message.isNotBlank()) Text(message)
-        if(command in setOf("case-draft","edit"))OutlinedTextField(title,{title=it},enabled=!busy,label={Text("الموضوع")},supportingText={Text("${title.length} / 180")})
-        if(command in setOf("case-draft","edit","return","request","respond"))OutlinedTextField(note,{note=it},enabled=!busy,minLines=3,label={Text(when(command) {
+        if(command in setOf("case-draft","edit"))OutlinedTextField(title,{title=it},enabled=!busy,isError=title.trim().length>180,label={Text("الموضوع")},supportingText={Text("${title.trim().length} / 180")})
+        val noteLimit = when (command) {
+            "request", "respond" -> 3000
+            "case-draft", "edit" -> 12000
+            else -> null
+        }
+        val noteLength = note.trim().length
+        if(command in setOf("case-draft","edit","return","request","respond"))OutlinedTextField(note,{note=it},enabled=!busy,minLines=3,
+            isError=noteLimit != null && noteLength > noteLimit,
+            supportingText={if (noteLimit != null) Text("$noteLength / $noteLimit")},label={Text(when(command) {
             "request" -> "البيانات المطلوب استكمالها"
             "respond" -> "بيانات الاستكمال"
             "return" -> "سبب إعادة المسودة"
@@ -276,24 +315,52 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
         val canChangeDestination = command == "edit" && !isCase && !letter.optBoolean("isCircular")
         if (canChangeDestination) StaffChoice("المكتب المستلم", dest, editTargets.toList()) { dest = it }
         val valid = when (command) {
-            "request", "respond" -> note.trim().length in 1..3000
-            "case-draft", "edit" -> title.trim().length in 1..180 && note.trim().length in 1..12000 &&
+            "request", "respond" -> noteLength in 1..3000 && (command != "respond" || !fileRejected)
+            "case-draft", "edit" -> title.trim().length in 1..180 && noteLength in 1..12000 &&
                 (!canChangeDestination || dest in editTargets) && (command != "edit" || validDue)
             "return" -> note.isNotBlank()
             else -> true
         }
         if (!valid) Text(when (command) {
-            "request", "respond" -> "أدخل نص الاستكمال من 1 إلى 3000 حرف."
+            "request", "respond" -> if (fileRejected) "اختر ملفًا صالحًا أو تابع دون مرفق." else "أدخل نص الاستكمال من 1 إلى 3000 حرف."
             "return" -> "أدخل سبب إعادة المسودة."
             else -> if (command == "edit" && !validDue) "أدخل تاريخًا صالحًا بصيغة YYYY-MM-DD أو اترك الحقل فارغًا."
                 else if (canChangeDestination && dest !in editTargets) "اختر مكتبًا مستلمًا نشطًا."
                 else "الموضوع مطلوب حتى 180 حرفًا والنص حتى 12000 حرف."
         })
-        Button(enabled = !busy && valid, onClick={
+        if (command == "respond" && retryResponse) {
+            Text("لم يتأكد وصول الرد. تحقّق من حالة الطلب أولًا. لن يُرسل شيء أثناء التحقق.")
+            Button(enabled = !busy, onClick = {
+                if (busy) return@Button
+                busy = true
+                scope.launch {
+                    try {
+                        val latest = staffRequest(base, token).optJSONObject("caseView")
+                        val original = case?.optJSONObject("clarification")?.optString("requestedAt").orEmpty()
+                        val current = latest?.optJSONObject("clarification")
+                        if (original.isNotBlank() && latest?.optBoolean("canRespondToClarification") == true &&
+                            current != null && current.optString("requestedAt") == original &&
+                            current.isNull("respondedAt") && current.isNull("response")) {
+                            retryResponse = false
+                            message = "ما زال الطلب بانتظار الرد. راجع البيانات ثم اضغط تأكيد لإعادة المحاولة."
+                        } else {
+                            message = "تغيّرت حالة الطلب أو تعذّر التحقق منها. أغلق النافذة وحدّث المراسلة قبل المتابعة."
+                        }
+                    } catch (e: Exception) {
+                        failed(e)
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("التحقق من حالة الطلب") }
+        } else Button(enabled = !busy && valid, onClick={
+            if (busy) return@Button
+            if (command == "respond" && (retryResponse || fileRejected)) return@Button
+            message = ""
             busy=true
             scope.launch{try{
                 val body=when(command){
-                    "request","respond","acknowledge"->JSONObject().put("action",command).put("message",note)
+                    "request","respond","acknowledge"->JSONObject().put("action",command).put("message",note.trim())
                     "edit"->JSONObject().put("title",title.trim()).put("body",note.trim()).put("destinationOfficeId", dest)
                         .put("isCircular", letter.optBoolean("isCircular") && letter.optJSONObject("paperIntake") == null)
                         .put("priority",urgency).put("confidentiality",classification).put("dueDate",due.trim())
@@ -323,7 +390,13 @@ private fun requireUploadSuccess(http: java.net.HttpURLConnection, fallback: Str
                     else -> reload()
                 }
                 command=""
-            }catch(e:Exception){failed(e)}finally{busy=false}}
+            } catch (e: Exception) {
+                if (command == "respond" && e !is CancellationException &&
+                    (e !is StaffError || e.status == 408 || e.status >= 500)) {
+                    retryResponse = true
+                }
+                failed(e)
+            } finally { busy=false }}
         }){Text("تأكيد")}
         TextButton(enabled=!busy,onClick={command=""}){Text("إلغاء")}
         }

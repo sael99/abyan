@@ -21,11 +21,40 @@ export function CitizenPrivateFile({file,reference,token}:{file:CitizenFile;refe
  const [masks,setMasks]=useState<Mask[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState('');
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
  const base='/api/citizen/requests/'+reference+'/files/'+file.id;
+ const [savedMasks,setSavedMasks]=useState(masks);
+ const edited=masks!==savedMasks;
+ function updateMasks(next:Mask[]) {
+   if(busy)return;
+   setPreview('');
+   setError('');
+   setMasks(next);
+ }
+ async function loadPreview(create:boolean) {
+   if(busy||(!create&&edited))return;
+   setBusy(true);
+   setError('');
+   setPreview('');
+   try {
+     const auth={Authorization:'Bearer '+token};
+     const response=await fetch(base+'/redacted',create
+       ? {method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({masks})}
+       : {headers:auth});
+     if(!response.ok)throw Error((await response.json()).error);
+     const url=URL.createObjectURL(await response.blob());
+     if(create)setSavedMasks(masks);
+     setPreview(url);
+   }catch(e){setError((e as Error).message);}
+   finally{setBusy(false);}
+ }
  return <details className="rounded border p-3"><summary className="break-words font-bold">{file.name} — مرفق مقيد</summary><p className="text-sm">الحجب الآلي يساعد في إخفاء الأسماء المحددة والأرقام والبريد والأسطر التي تحمل عنوان الاسم. راجع النسخة وأضف مناطق حجب عند الحاجة؛ لا يضمن اكتشاف جميع البيانات الحساسة. يبقى الأصل محفوظاً منفصلاً.</p>
- <form className="my-3 space-y-2" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const m={page:Number(f.get('page')),x:Number(f.get('x'))/100,y:Number(f.get('y'))/100,width:Number(f.get('width'))/100,height:Number(f.get('height'))/100};if(m.x+m.width>1||m.y+m.height>1){setError('منطقة الحجب تتجاوز حدود الصفحة.');return;}setMasks([...masks,m]);setError('');}}><div className="grid grid-cols-2 gap-2 sm:grid-cols-5">{[['page','الصفحة',1,10],['x','من اليسار %',0,100],['y','من الأعلى %',0,100],['width','العرض %',1,100],['height','الارتفاع %',1,100]].map(([key,label,min,max])=><label key={key}>{label}<input name={String(key)} type="number" min={min} max={max} defaultValue={min} required className={citizenField}/></label>)}</div><button type="submit" className="underline" disabled={busy||masks.length>=50}>إضافة منطقة حجب</button></form>
- <ul>{masks.map((m,i)=><li key={i}>صفحة {m.page} · موضع {Math.round(m.x*100)}%، {Math.round(m.y*100)}% · حجم {Math.round(m.width*100)}% × {Math.round(m.height*100)}% <button className="underline" onClick={()=>setMasks(masks.filter((_,n)=>n!==i))}>إزالة المنطقة</button></li>)}</ul>
- <button className={citizenButton} disabled={busy} onClick={async()=>{setBusy(true);setError('');try{const response=await fetch(base+'/redacted',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({masks})});if(!response.ok)throw Error((await response.json()).error);setPreview(URL.createObjectURL(await response.blob()));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>{busy?'جارٍ تجهيز نسخة محجوبة…':'إنشاء ومعاينة نسخة محجوبة'}</button>
- <button type="button" className="mr-3 underline" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{const response=await fetch(base+'/redacted',{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error((await response.json()).error);setPreview(URL.createObjectURL(await response.blob()));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>فتح النسخة المنقحة المحفوظة</button>
+ <form className="my-3 space-y-2" onSubmit={e=>{e.preventDefault();if(busy||masks.length>=50)return;const f=new FormData(e.currentTarget);const m={page:Number(f.get('page')),x:Number(f.get('x'))/100,y:Number(f.get('y'))/100,width:Number(f.get('width'))/100,height:Number(f.get('height'))/100};if(m.x+m.width>1||m.y+m.height>1){setError('منطقة الحجب تتجاوز حدود الصفحة.');return;}updateMasks([...masks,m]);}}><div className="grid grid-cols-2 gap-2 sm:grid-cols-5">{[['page','الصفحة',1,10],['x','من اليسار %',0,100],['y','من الأعلى %',0,100],['width','العرض %',1,100],['height','الارتفاع %',1,100]].map(([key,label,min,max])=><label key={key}>{label}<input name={String(key)} disabled={busy} type="number" min={min} max={max} defaultValue={min} required className={citizenField}/></label>)}</div><button type="submit" className="underline" disabled={busy||masks.length>=50}>إضافة منطقة حجب</button></form>
+ <ul>{masks.map((m,i)=><li key={i}>صفحة {m.page} · موضع {Math.round(m.x*100)}%، {Math.round(m.y*100)}% · حجم {Math.round(m.width*100)}% × {Math.round(m.height*100)}% <button className="underline" disabled={busy} onClick={()=>updateMasks(masks.filter((_,n)=>n!==i))}>إزالة المنطقة</button></li>)}</ul>
+ {edited&&<div role="status" className="my-2 rounded border border-amber-400 bg-amber-50 p-2 text-amber-950">
+   تغيّرت مناطق الحجب. أنشئ نسخة جديدة وراجعها قبل التنزيل.
+   <button type="button" className="mr-3 underline" disabled={busy} onClick={()=>updateMasks(savedMasks)}>التراجع عن تغييرات الحجب</button>
+ </div>}
+ <button type="button" className={citizenButton} disabled={busy} onClick={()=>loadPreview(true)}>{busy?'جارٍ تجهيز نسخة محجوبة…':'إنشاء ومعاينة نسخة محجوبة'}</button>
+ <button type="button" className="mr-3 underline" disabled={busy||edited} onClick={()=>loadPreview(false)}>فتح النسخة المنقحة المحفوظة</button>
  {preview&&<div className="my-3">{file.mimeType==='application/pdf'?<iframe title="معاينة النسخة المحجوبة" src={preview} className="h-96 w-full"/>:<img src={preview} alt="نسخة المرفق بعد الحجب، راجع مناطق الإخفاء قبل الاستخدام" className="max-w-full"/>}<a className="underline" href={preview} download={'redacted.'+(file.mimeType==='application/pdf'?'pdf':'jpg')}>تنزيل النسخة المحجوبة</a></div>}
  <form className="mt-4 space-y-2" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await downloadCitizenFile(base+'/original',{reason:new FormData(e.currentTarget).get('reason')},file.name,token);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><label className="block">سبب الحاجة إلى الأصل غير المحجوب<input name="reason" required maxLength={500} className={citizenField}/></label><button className="underline" disabled={busy}>تنزيل الأصل وتسجيل سبب الاطلاع</button></form>{error&&<p role="alert">{error}</p>}</details>;
 }

@@ -40,16 +40,23 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
       const res = await fetch(`/api/verify/${encodeURIComponent(clean)}`);
       if (res.ok) {
         const data = await res.json();
-        setResult(data);
+        if (typeof data?.isValid !== 'boolean' || (data.isValid && !data.letter)) {
+          setError('تعذّر قراءة نتيجة التحقق. أعد المحاولة.');
+          setResult(null);
+        } else {
+          setResult(data);
+        }
       } else {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || 'لم يتم العثور على وثيقة رسمية معتمدة مطابقة لهذا الرقم المرجعي');
-        setResult({ isValid: false });
+        const missing = res.status === 404;
+        setError(data?.error || (missing
+          ? 'لم يتم العثور على وثيقة رسمية معتمدة مطابقة لهذا الرقم المرجعي'
+          : 'تعذّر الاتصال بخدمة التحقق. أعد المحاولة لاحقًا.'));
+        setResult(missing ? { isValid: false } : null);
       }
-    } catch (err: unknown) {
-      const e = err as Error;
-      setError(e.message || 'حدث خطأ أثناء الاتصال بالخادم');
-      setResult({ isValid: false });
+    } catch {
+      setError('تعذّر الاتصال بخدمة التحقق. أعد المحاولة لاحقًا.');
+      setResult(null);
     } finally {
       setLoading(false);
     }
@@ -163,7 +170,12 @@ export const LetterVerificationModal: React.FC<LetterVerificationModalProps> = (
                 )}
               </div>
             </div>
-          ) : searched && !result?.isValid ? (
+          ) : searched && result === null ? (
+            <div role="alert" className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+              <p className="font-bold text-sm text-amber-900">تعذّر إكمال التحقق من المرجع</p>
+              <p className="text-xs text-amber-900">{error}</p>
+            </div>
+          ) : searched && result?.isValid === false ? (
             <div className="p-5 rounded-2xl bg-red-50 border border-red-200 text-center space-y-2">
               <AlertCircle className="w-8 h-8 text-red-600 mx-auto" />
               <p className="font-bold text-sm text-red-800">الوثيقة غير معتمدة أو غير موجودة</p>

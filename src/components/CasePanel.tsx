@@ -4,6 +4,9 @@ import type { FormEvent } from 'react';
 import { caseStatusLabels, caseTemplates, reviewerNames, type CaseStep, type CaseView, type DraftOption } from '../../shared/cases';
 import type { Attachment, Letter } from '../types';
 
+// Mirrors MAX_ATTACHMENTS enforced by server/caseService.ts for final replies.
+const maxSharedAttachments = 3;
+
 const stepLabels: Record<CaseStep, string> = {
   request: 'الطلب الأصلي',
   consultation: 'طلب إفادة',
@@ -191,12 +194,22 @@ export function CasePanel({ view, letter, attachments, token, canEdit, onOpenLet
           {(mode === 'attachments' || (mode === 'create' && draftOption?.step === 'final_reply')) && (
             <fieldset className="space-y-2">
               <legend className="font-semibold text-sm text-slate-900">مرفقات الإفادات التي ستُشارك مع المكتب المرسل</legend>
+              {!!candidates?.length && <p role="status" className="text-sm text-slate-700">
+                المرفقات المختارة {selected.length} من {maxSharedAttachments}
+                {selected.length >= maxSharedAttachments && ' · ألغِ اختيار ملف لإضافة آخر.'}
+              </p>}
               {!candidates?.length && <p className="text-sm text-slate-600">لا توجد مرفقات في الإفادات.</p>}
               {candidates?.map(file => (
                 <label key={file.id} className="flex items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" checked={selected.includes(file.id)} onChange={event => {
+                  <input type="checkbox" checked={selected.includes(file.id)}
+                    disabled={busy || (selected.length >= maxSharedAttachments && !selected.includes(file.id))}
+                    onChange={event => {
                     const checked = event.target.checked;
-                    setSelected(current => checked ? [...current, file.id] : current.filter(id => id !== file.id));
+                    setSelected(current => {
+                      if (!checked) return current.filter(id => id !== file.id);
+                      if (current.length >= maxSharedAttachments || current.includes(file.id)) return current;
+                      return [...current, file.id];
+                    });
                   }} />
                   {file.fileName}
                 </label>

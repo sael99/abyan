@@ -102,15 +102,33 @@ function Articles({ announcements = false, feed }: { announcements?: boolean; fe
 
 function PublicPortalContent() {
   const [offices,setOffices]=useState<Office[]>([]);const [error,setError]=useState('');
+  const [officesLoaded, setOfficesLoaded] = useState(false);
+  const [officesAttempt, setOfficesAttempt] = useState(0);
   const [verify,setVerify]=useState(path==='/verify'||new URLSearchParams(location.search).has('verify'));
   const needsOffices=path==='/directorates'||path.startsWith('/services')||path.startsWith('/offices')||path==='/citizen';
   useEffect(()=>{
     document.title='بوابة أبين الرقمية — السلطة المحلية لمحافظة أبين';
     if(!needsOffices)return;
     const controller=new AbortController();
-    fetch('/api/offices',{signal:controller.signal}).then(async r=>{if(!r.ok)throw Error('تعذّر تحميل دليل الجهات. أعد تحميل الصفحة للمحاولة مجدداً.');setOffices((await r.json()).offices);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
-    return()=>controller.abort();
-  },[needsOffices]);
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setError('تعذّر تحميل دليل الجهات. تحقق من الاتصال وأعد المحاولة.');
+    }, 15000);
+    setError('');
+    setOfficesLoaded(false);
+    fetch('/api/offices',{signal:controller.signal}).then(async response => {
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!Array.isArray(data?.offices)) throw Error();
+      if (!controller.signal.aborted) {
+        setOffices(data.offices);
+        setOfficesLoaded(true);
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('تعذّر تحميل دليل الجهات. تحقق من الاتصال وأعد المحاولة.');
+    }).finally(() => window.clearTimeout(timeout));
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  },[needsOffices, officesAttempt]);
   const [published, setPublished] = useState<PublishedBulletin[]>([]);
   const [pendingArticles, setPendingArticles] = useState(true);
   const [articlesError, setArticlesError] = useState(false);
@@ -200,7 +218,17 @@ function PublicPortalContent() {
   }
   else if(path.startsWith('/services/'))content=<ServiceDetail id={path.split('/')[2]} offices={offices}/>;
   else if(path==='/offices'||path==='/directorates')content=<Offices offices={offices} error={error}/>;
-  else if(path.startsWith('/offices/'))content=offices.some(o=>o.id===path.split('/')[2]&&isDirectorate(o))?<OfficeDetail offices={offices} id={path.split('/')[2]} error={error}/>:offices.length?<NotFound/>:<p role="status">جارٍ تحميل المديرية…</p>;
+  else if (path.startsWith('/offices/')) {
+    const id = path.split('/')[2];
+    if (error) content = <div className="shell section">
+      <p role="alert">{error}</p>
+      <button type="button" className="primary-button" onClick={() => setOfficesAttempt(value => value + 1)}>إعادة المحاولة</button>
+      <a className="text-link" href="/directorates">العودة إلى المديريات</a>
+    </div>;
+    else if (!officesLoaded) content = <p role="status">جارٍ تحميل المديرية…</p>;
+    else content = offices.some(office => office.id === id && isDirectorate(office))
+      ? <OfficeDetail offices={offices} id={id} error={error}/> : <NotFound/>;
+  }
   else if(path==='/news')content=<Articles feed={feed}/>;
   else if(path==='/announcements')content=<Articles announcements feed={feed}/>;
   else if(path.startsWith('/news/')||path.startsWith('/announcements/')){

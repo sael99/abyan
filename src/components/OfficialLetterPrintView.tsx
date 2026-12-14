@@ -36,13 +36,16 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
   const destOffice = offices.find(o => o.id === letter.originalDestinationOfficeId);
 
   useEffect(() => {
-    if (letter.caseStep || (letter.sourceOfficeId === 'health' && letter.originalDestinationOfficeId === 'governor_office' && !letter.isCircular)) return;
+    setQrDataUrl('');
+    if (letter.status !== 'sent' || letter.caseStep || (letter.sourceOfficeId === 'health' && letter.originalDestinationOfficeId === 'governor_office' && !letter.isCircular)) return;
+    let active = true;
     // Generate QR verification link
     const origin = window.location.origin;
     const verifyUrl = `${origin}${import.meta.env.BASE_URL}?verify=${letter.referenceNumber}`;
     QRCode.toDataURL(verifyUrl, { width: 140, margin: 1 })
-      .then(url => setQrDataUrl(url))
+      .then(url => { if (active) setQrDataUrl(url); })
       .catch(err => console.warn('QR Code generation error:', err));
+    return () => { active = false; };
   }, [letter]);
 
   /**
@@ -50,70 +53,79 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
    */
   const generateStandaloneHtml = (): string => {
     const content = letterDocRef.current?.innerHTML || '';
-    const nowStr = new Date().toLocaleDateString('ar-YE');
+    const heading = letter.status === 'draft' ? 'مسودة في انتظار الاعتماد'
+      : letter.status === 'pending' ? 'مراسلة قيد الاعتماد'
+      : letter.status === 'sent' ? 'مراسلة مرسلة'
+      : 'مراسلة معتمدة';
 
+    // Local layout shared by the print frame and the downloaded HTML.
+    // User-supplied values appear only in the React-escaped document content.
     return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>وثيقة رسمية - ${letter.referenceNumber} - ${letter.title}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>${heading} — محافظة أبين</title>
   <style>
-    @page {
-      size: A4 portrait;
-      margin: 12mm 15mm;
-    }
-    body {
-      font-family: 'Cairo', 'Amiri', serif;
-      background: #ffffff;
-      color: #0f172a;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-      margin: 0;
-      padding: 0;
-    }
-    .print-container {
-      max-width: 840px;
-      margin: 0 auto;
-      padding: 24px;
-      background: #ffffff;
+    @page { size: A4 portrait; margin: 12mm 15mm; }
+    * { box-sizing: border-box; }
+    body { font: 14px/1.5 Tahoma,Arial,sans-serif; margin: 0; color: #0f172a; background: white;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow-wrap: anywhere; }
+    p, ul { margin: 0; }
+    ul { padding-inline-start: 1.5em; }
+    .no-print { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      background: #0f172a; color: white; padding: 12px 24px; gap: 12px; }
+    button { font: inherit; color: white; background: #047857; border: 0; border-radius: 6px; padding: 8px 16px; }
+    .print-container { max-width: 190mm; margin: auto; padding: 5mm; }
+    .flex { display: flex; gap: 6px; }
+    .flex > * { min-width: 0; }
+    .flex-col { flex-direction: column; }
+    .items-center { align-items: center; }
+    .items-end { align-items: end; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .text-left { text-align: left; }
+    .text-right { text-align: right; }
+    .text-center { text-align: center; }
+    .text-justify { text-align: justify; }
+    .font-bold, .font-semibold { font-weight: bold; }
+    .font-mono { font-family: monospace; }
+    .text-base { font-size: 16px; }
+    .text-xs { font-size: 12px; }
+    [class*="text-["] { font-size: 10px; }
+    [class*="text-emerald-"] { color: #065f46; }
+    .text-rose-700 { color: #9f1239; }
+    .text-purple-900 { color: #581c87; }
+    .letter-preview-head { padding-bottom: 12px; border-bottom: 2px solid; break-inside: avoid; }
+    .letter-preview-head > * { flex: 1; }
+    .rounded-full { color: #92400e; background: #fffbeb; border: 2px solid #d97706; border-radius: 50%; padding: 7px; }
+    .rounded-full svg { width: 36px; height: 36px; }
+    .mt-8, .mt-6 { margin-top: 16px; }
+    .bg-slate-100 { background: #f1f5f9; padding: 10px; margin-block: 12px; border: 1px solid #cbd5e1; break-after: avoid; }
+    .whitespace-pre-wrap { white-space: pre-wrap; font: 16px/1.8 Tahoma,Arial,sans-serif; min-height: 48mm; orphans: 3; widows: 3; }
+    .border-t { padding-top: 8px; border-top: 1px solid #cbd5e1; }
+    .border-amber-200 { background: #fffbeb; padding: 10px; border: 1px solid #fde68a; }
+    .border-t-2 { margin-top: 20px; padding-top: 14px; border-top: 2px solid; break-inside: avoid; }
+    .border-t-2 > .flex > * { flex: 1; }
+    .border-t-2 img { width: 25mm; height: 25mm; flex: none; }
+    .letter-preview-signature > div { margin-top: 6px; padding: 9px; border: 1px solid #047857; background: #ecfdf5; }
+    .letter-preview-signature .border-dashed { border: 1px dashed #64748b; background: white; }
+    .letter-preview-signature svg { flex: none; width: 16px; height: 16px; }
+    @media screen and (max-width: 600px) {
+      .letter-preview-head, .border-t-2 > .flex { flex-direction: column; align-items: stretch; }
     }
     @media print {
       .no-print { display: none !important; }
-      body { padding: 0; margin: 0; }
       .print-container { padding: 0; margin: 0; max-width: 100%; }
     }
   </style>
 </head>
 <body>
-  <div class="no-print" style="background:#0f172a; color:#fff; padding:12px 24px; display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #059669;">
-    <div style="font-weight:bold; font-size:14px;">وثيقة رسمية معتمدة - محافظة أبين (جاهزة للطباعة أو الحفظ كـ PDF)</div>
-    <button onclick="window.print()" style="background:#059669; color:#fff; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:13px;">
-      🖨️ طباعة الآن (Ctrl + P)
-    </button>
+  <div class="no-print">
+    <strong>${heading} — محافظة أبين</strong>
+    <button onclick="window.print()">طباعة أو حفظ بصيغة PDF</button>
   </div>
-
-  <div class="print-container">
-    ${content}
-  </div>
-
-  <script>
-    // تشغيل نافذة الطباعة تلقائياً عند فتح الملف
-    window.addEventListener('load', function() {
-      setTimeout(function() {
-        try {
-          window.focus();
-          window.print();
-        } catch (e) {
-          console.warn('Auto-print note:', e);
-        }
-      }, 400);
-    });
-  </script>
+  <div class="print-container">${content}</div>
 </body>
 </html>`;
   };
@@ -191,7 +203,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
       a.click();
       URL.revokeObjectURL(url);
       a.remove();
-      setPrintStatus('تم تصدير ملف الوثيقة بنجاح! يمكنك فتحه وحفظه كـ PDF.');
+      setPrintStatus('تم تنزيل ملف HTML. افتحه واختر الطباعة ثم «حفظ بصيغة PDF».');
       setTimeout(() => setPrintStatus(null), 4000);
     } catch (err) {
       console.warn('Export error:', err);
@@ -237,7 +249,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
               title="تصدير كملف جاهز للطباعة والحفظ بصيغة PDF"
             >
               <FileDown className="w-4 h-4 text-emerald-400" />
-              <span>تصدير وحفظ PDF</span>
+              <span>تنزيل HTML للطباعة أو الحفظ بصيغة PDF</span>
             </button>
 
             {/* زر نسخ الرقم المرجعي */}
@@ -268,7 +280,7 @@ export const OfficialLetterPrintView: React.FC<OfficialLetterPrintViewProps> = (
               <span>{printStatus}</span>
             </div>
             <span className="text-[10px] text-slate-500">
-              (إذا لم يظهر حوار الطابعة لديك داخل المعاينة، يمكنك استخدام زر «تصدير وحفظ PDF»)
+              إذا لم يظهر حوار الطباعة، نزّل ملف HTML وافتحه في المتصفح.
             </span>
           </div>
         )}
