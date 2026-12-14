@@ -50,8 +50,8 @@ android {
         buildConfigField("String", "API_ORIGIN", "\"$apiOrigin\"")
         minSdk = 26
         targetSdk = 35
-        versionCode = System.getenv("APP_VERSION_CODE")?.toInt() ?: 9
-        versionName = System.getenv("APP_VERSION_NAME") ?: "1.5.1"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toInt() ?: 10
+        versionName = System.getenv("APP_VERSION_NAME") ?: "1.6"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
