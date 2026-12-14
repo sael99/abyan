@@ -32,7 +32,7 @@ jobs:
       - run: |
           bun install --frozen-lockfile
           bash restore.sh
-          echo "34f4136902bfbd6de9f332c2b01622f1d79050cd93052a73d8b4a287ee02cb10  candidate.apk" | sha256sum -c
+          echo "b0c50abe31f4b005d3e79453f7c4ab0bb55a5970f6430ab25008898db370506b  candidate.apk" | sha256sum -c
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
