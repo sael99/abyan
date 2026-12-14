@@ -264,7 +264,7 @@ class StaffActivity : ComponentActivity() {
             try {
                 val me=staffRequest("/api/auth/me",token).getJSONObject("user")
                 if (profile == null && !me.optBoolean("mustChangePassword")) {
-                    DevicePush.account(this@StaffActivity, "staff", JSONObject().put("session", token), false)
+                    DevicePush.account(this@StaffActivity, "staff", JSONObject().put("session", token).put("uid",me.optString("uid")), false)
                 }
                 profile=me
                 if(me.optBoolean("mustChangePassword")){section="password";letter=null;return@LaunchedEffect}

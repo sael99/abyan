@@ -45,13 +45,13 @@ export function CasePanel({ view, letter, attachments, token, canEdit, onOpenLet
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!mode || busy) return;
+    if (!mode || busy || (mode === 'edit' ? !canEdit : !view)) return;
     setBusy(true);
     setError('');
     const isFollowup = mode === 'request' || mode === 'respond' || mode === 'acknowledge';
     const suffix = isFollowup ? '/case-followup' : mode === 'create' ? '/case-draft' : mode === 'attachments' ? '/case-attachments' : '';
     const payload = isFollowup ? { action: mode, message: body } : mode === 'edit'
-      ? { title, body, destinationOfficeId: letter.originalDestinationOfficeId }
+      ? { title, body, destinationOfficeId: letter.originalDestinationOfficeId, isCircular: Boolean(letter.isCircular) }
       : mode === 'create' ? { title, body, attachmentIds: selected, reviewerOffice: draftOption?.reviewerOffice } : { attachmentIds: selected };
     const upload = mode === 'respond' && supplement ? new FormData() : undefined;
     if (upload && supplement) {
@@ -99,10 +99,10 @@ export function CasePanel({ view, letter, attachments, token, canEdit, onOpenLet
   const inputClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
 
   return (
-    <section aria-label="متابعة المعاملة" className="space-y-4 rounded-xl border border-emerald-200 bg-white p-5">
+    <section aria-label={view || letter.caseStep ? 'متابعة المعاملة' : 'تحرير المسودة'} className="space-y-4 rounded-xl border border-emerald-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-bold text-slate-900">{view ? caseTemplates[view.template].label : 'مسودة معاملة'}</h2>
+          <h2 className="font-bold text-slate-900">{view ? caseTemplates[view.template].label : letter.caseStep ? 'مسودة معاملة' : letter.paperIntake ? 'مسودة وارد ورقي' : 'مسودة مراسلة'}</h2>
           <p className="text-sm text-slate-600">المرجع <bdi>{view?.referenceNumber ?? letter.referenceNumber}</bdi></p>
         </div>
         {view && <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-900">{caseStatusLabels[view.status]}</span>}
@@ -165,7 +165,7 @@ export function CasePanel({ view, letter, attachments, token, canEdit, onOpenLet
           )}
         </div>
       )}
-      {mode && (
+      {mode && (mode === 'edit' ? canEdit : Boolean(view)) && (
         <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
           {(mode === 'create' || mode === 'edit') && (
             <>

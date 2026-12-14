@@ -132,7 +132,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
   };
 
   const handleAction = async (endpoint: string, method = 'POST', body?: any) => {
-    if (!token) return;
+    if (!token || actionLoading || (endpoint === 'submit' && !canSubmitDraft)) return;
     setActionLoading(true);
     setError(null);
     setSuccess(null);
@@ -330,6 +330,9 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
   const isAuthor = letter.authorUid === user?.uid;
   const isManager = user?.role === 'manager';
   const isClerk = user?.role === 'clerk';
+  const canEditDraft = letter.id === letterId && letter.status === 'draft' && isAuthor && (isClerk || isManager);
+  const needsPaperScan = Boolean(letter.paperIntake) && attachments.length === 0;
+  const canSubmitDraft = canEditDraft && !needsPaperScan && !uploading;
   const isArchivedByOffice = letter.archivedOffices.includes(user?.officeId || ('' as OfficeId));
 
   // Available forward targets from full offices list
@@ -339,13 +342,14 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
-      {(caseView || letter.caseStep) && token && (
+      {(caseView || letter.caseStep || canEditDraft) && token && (
         <CasePanel
+          key={letter.id}
           view={caseView}
           letter={letter}
           attachments={attachments}
           token={token}
-          canEdit={letter.status === 'draft' && isAuthor && (isClerk || isManager)}
+          canEdit={canEditDraft}
           onOpenLetter={onOpenLetter}
           onRefresh={fetchDetails}
         />
@@ -851,10 +855,14 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* 1. إحالة المسودة للاعتماد (للكاتب المصدر أثناء draft) */}
-            {letter.status === 'draft' && isAuthor && (
+            {canEditDraft && needsPaperScan && (
+              <p role="status" className="text-sm text-amber-900">أرفق نسخة ممسوحة من الوارد الورقي قبل الإحالة للاعتماد.</p>
+            )}
+            {canEditDraft && (
               <button
+                disabled={!canSubmitDraft || actionLoading}
                 onClick={() => setModalType('submit')}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FileCheck2 className="w-4 h-4" />
                 <span>إحالة المسودة للاعتماد</span>
@@ -911,7 +919,7 @@ export const LetterDetailsPage: React.FC<LetterDetailsPageProps> = ({
 
       {/* نافذة تأكيد الإحالة للاعتماد */}
       <ConfirmModal
-        isOpen={modalType === 'submit'}
+        isOpen={modalType === 'submit' && canSubmitDraft}
         title="تأكيد إحالة المراسلة للاعتماد"
         message="هل أنت متأكد من إحالة هذه المراسلة لمدير المكتب للاعتماد الرسمي؟ لن تتمكن من تعديل نصها أثناء مراجعتها."
         confirmLabel="نعم، إحالة للاعتماد"

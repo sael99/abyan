@@ -36,17 +36,17 @@ export function OfficeAdminPage({ offices: activeOffices, onSaved }: { offices: 
       <button onClick={() => { setSelected(''); setKind('branch'); }}>إضافة فرع في مديرية</button></div>
     <label>تعديل جهة قائمة<select className={field} value={selected} onChange={event => {
       setSelected(event.target.value); setKind(offices.find(item => item.id === event.target.value)?.kind ?? 'office'); setMessage('');
-    }}><option value="">جهة جديدة</option>{offices.map(item => <option key={item.id} value={item.id}>{item.nameAr}</option>)}</select></label>
+    }}><option value="">جهة جديدة</option>{offices.map(item => <option key={item.id} value={item.id}>{item.nameAr}{item.isActive === false ? ' · معطلة' : ''}</option>)}</select></label>
     <form key={selected + kind} onSubmit={save} className="grid gap-3 sm:grid-cols-2">
       <label><input type="checkbox" name="isActive" defaultChecked={office?.isActive !== false}/> جهة نشطة</label>
       <label>الاسم<input className={field} name="nameAr" required maxLength={150} defaultValue={office?.nameAr} /></label>
-      <label>الرمز (حروف لاتينية وأرقام وشرطة)<input className={field} name="code" required pattern="[A-Za-z0-9-]{2,24}" defaultValue={office?.code} /></label>
+      <label>الرمز (حروف لاتينية وأرقام وشرطة)<input className={field} name="code" required pattern="(?:[A-Za-z0-9]|-){2,24}" defaultValue={office?.code} /></label>
       {kind === 'branch' && <>
         <label>المكتب الرئيسي<select className={field} name="parentOfficeId" required defaultValue={office?.parentOfficeId ?? ''}>
-          <option value="">اختر المكتب</option>{offices.filter(item => item.kind !== 'branch' && item.category !== 'directorate').map(item => <option key={item.id} value={item.id}>{item.nameAr}</option>)}
+          <option value="">اختر المكتب</option>{offices.filter(item => item.kind !== 'branch' && item.category !== 'directorate').map(item => <option key={item.id} value={item.id}>{item.nameAr}{item.isActive === false ? ' · معطلة' : ''}</option>)}
         </select></label>
         <label>المديرية<select className={field} name="districtId" required defaultValue={office?.districtId ?? ''}>
-          <option value="">اختر المديرية</option>{offices.filter(item => item.category === 'directorate').map(item => <option key={item.id} value={item.id}>{item.nameAr}</option>)}
+          <option value="">اختر المديرية</option>{offices.filter(item => item.category === 'directorate').map(item => <option key={item.id} value={item.id}>{item.nameAr}{item.isActive === false ? ' · معطلة' : ''}</option>)}
         </select></label>
       </>}
       <label className="sm:col-span-2">سبب التغيير<textarea className={field} name="reason" required maxLength={1000} /></label>

@@ -296,12 +296,29 @@ class CitizenActivity:ComponentActivity(){
                 Field("رقم الطلب",reference,28){reference=it;secret="";result=null;verified=null;note="";message=""}
                 Field(if(reference.startsWith("CIT-",true))"رمز المتابعة السابق" else "رقم الجوال",secret,32,keyboard=if(reference.startsWith("CIT-",true))KeyboardType.Password else KeyboardType.Phone){secret=it;result=null;verified=null;note="";message=""}
                 GlassButton("عرض حالة الطلب",Modifier.fillMaxWidth(),true){
-                    run{val creds=credentials();result=null;verified=null;result=CitizenApi.json("track",creds);verified=creds;DevicePush.account(applicationContext,"citizen",creds,false)}
+                    run{val creds=credentials();result=null;verified=null;result=CitizenApi.json("track",creds);verified=creds;if(!DevicePush.prefs(applicationContext).getBoolean("mute:"+creds.optString("reference"),false)) DevicePush.account(applicationContext,"citizen",creds,false)}
                 }
             }else CircularProgressIndicator()
             if(message.isNotEmpty())Text(message,color=Accent)
         }
         val data=result?:return
+        val tracked=verified
+        if(!busy && tracked!=null){
+            val ref=tracked.optString("reference")
+            val localPrefs=DevicePush.prefs(applicationContext)
+            var muted by remember(ref){mutableStateOf(localPrefs.getBoolean("mute:"+ref,false))}
+            if(DevicePush.available && (DevicePush.allowed(applicationContext)||localPrefs.contains("citizen:"+ref))){
+                GlassButton(if(muted)"استئناف تنبيهات هذا الطلب" else "إيقاف تنبيهات هذا الطلب"){
+                    muted=!muted
+                    localPrefs.edit().putBoolean("mute:"+ref,muted).apply()
+                    DevicePush.account(applicationContext,"citizen",tracked,muted)
+                    message=if(muted)"أُوقفت تنبيهات هذا الطلب على الجهاز." else "طُلب استئناف التنبيهات."
+                }
+            }
+            GlassButton("مسح بيانات المتابعة من الشاشة"){
+                reference="";secret="";verified=null;result=null;note="";message="";file=null;rating=""
+            }
+        }
         GlassPanel{
             Text(statuses[data.text("status")]?:data.text("status"),style=MaterialTheme.typography.titleLarge)
             if(data.text("confirmationDeadline").isNotBlank())Text("مهلة التأكيد · "+data.text("confirmationDeadline"))

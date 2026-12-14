@@ -25,7 +25,13 @@ export function ApprovalDelegation() {
     if (token) void load().catch(err => setError(err.message));
   }, [token]);
 
+  const todayInAden = () => new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
   async function save(revoke: boolean) {
+    if (!revoke && !(Date.parse(expiresAt + 'T20:59:59.999Z') > Date.now())) {
+      setError('اختر اليوم أو تاريخًا لاحقًا بتوقيت عدن.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -68,7 +74,7 @@ export function ApprovalDelegation() {
           </select>
         </label>
         <label className="text-sm">آخر يوم للتفويض
-          <input className="block rounded border border-slate-300 p-2" required type="date" value={expiresAt} onChange={event => setExpiresAt(event.target.value)} />
+          <input className="block rounded border border-slate-300 p-2" required type="date" min={todayInAden()} value={expiresAt} onChange={event => setExpiresAt(event.target.value)} />
         </label>
         <button type="submit" disabled={saving || !settings.candidates.length} className="rounded bg-emerald-800 px-3 py-2 text-sm text-white disabled:opacity-50">حفظ التفويض</button>
       </form>}

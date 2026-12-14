@@ -45,6 +45,13 @@ public final class PushService extends FirebaseMessagingService {
         Notification notification = new Notification.Builder(this,channel).setSmallIcon(R.drawable.notice)
             .setVisibility(isPublic?Notification.VISIBILITY_PUBLIC:Notification.VISIBILITY_PRIVATE)
             .setContentTitle(isPublic?data.get("title"):"منصة أبين").setContentText(isPublic?("news".equals(kind)?"أخبار المحافظة":"إعلانات المحافظة"):data.get("title")).setContentIntent(open).setAutoCancel(true).build();
-        if (manager.areNotificationsEnabled()) manager.notify(data.get("event"),1,notification);
+        if ("letter".equals(kind)) notification.extras.putString("abyanAccount","staff");
+        if ("citizen".equals(kind)) notification.extras.putString("abyanAccount","citizen:"+id);
+        if ("operations".equals(kind)) notification.extras.putString("abyanAccount","operations");
+        synchronized (DevicePush.class) {
+            if (manager.areNotificationsEnabled() && DevicePush.accepts(this,kind,id,data.get("binding"))) {
+                manager.notify(data.get("event"),1,notification);
+            }
+        }
     }
 }

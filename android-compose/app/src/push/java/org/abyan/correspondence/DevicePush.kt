@@ -48,14 +48,27 @@ object DevicePush {
         val app = c.applicationContext
         serial.execute { runCatching { syncPublic(app) } }
     }
-    @JvmStatic fun account(c:Context,channel:String,details:JSONObject,logout:Boolean){
+    private fun dismiss(c: Context, key: String) {
+        val manager = c.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications.filter { it.notification.extras?.getString("abyanAccount") == key }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+    @JvmStatic @Synchronized fun account(c:Context,channel:String,details:JSONObject,logout:Boolean){
         if(channel !in setOf("staff","operations","citizen"))return
         val prefs=prefs(c)
         val key=if(channel=="citizen")"citizen:"+details.optString("reference") else channel
         if(logout){
             // A user who never subscribed must not request an FCM token on logout.
             if (!prefs.contains(key)) return
-            prefs.edit().remove(key).apply()
+            prefs.edit().remove(key).remove(key+":owner").apply()
+            dismiss(c, key)
+        }
+        if(!logout && channel=="staff"){
+            val uid=details.optString("uid")
+            if(uid.isBlank() || prefs.getString("staff:owner",null)!=uid){
+                prefs.edit().remove("staff").putString("staff:owner",uid).apply()
+                dismiss(c,"staff")
+            }
         }
         if(!logout&&!allowed(c))return
         val binding=if(logout)"" else prefs.getString(key,null)?:UUID.randomUUID().toString()

@@ -48,7 +48,7 @@ export function RetentionSettings({ onSaved }: { onSaved: () => void }) {
 
   return <details className="rounded-xl border border-slate-200 bg-white p-4">
     <summary className="cursor-pointer font-semibold">سياسة الاحتفاظ بالأرشيف</summary>
-    <p className="my-2 text-sm text-slate-600">تبدأ المدة عند الأرشفة. بلوغ الموعد يحدد الملفات المطلوب مراجعتها.</p>
+    <p className="my-2 text-sm text-slate-600">تبدأ المدة عند الأرشفة. بلوغ الموعد يحدد الملفات المطلوب مراجعتها. اترك الحقل فارغًا لإلغاء موعد المراجعة لهذا التصنيف.</p>
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
     {saved && <p role="status" className="text-sm text-emerald-800">حُفظت مدد المراجعة.</p>}
     {fields && <form className="mt-2 flex flex-wrap items-end gap-3" onSubmit={save}>
