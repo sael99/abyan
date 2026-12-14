@@ -90,6 +90,7 @@ private fun detailTime(value:String):String = runCatching {
     TextButton(enabled=!busy,onClick={action="";message="";office="";content=null;refresh++}){Text("تحديث الطلب")}
     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     if(content==null&&error.isBlank()) CircularProgressIndicator()
+    var fileMessage by remember(token,reference){mutableStateOf("")}
     val request=content?.optJSONObject("request")?:return
     val statuses=mapOf("received" to "تم الاستلام","processing" to "قيد المعالجة","awaiting_citizen" to "بانتظار استكمال البيانات","answered" to "تم الرد بانتظار تأكيد الحل","closed" to "مغلق")
     Text(reference)
@@ -155,7 +156,7 @@ private fun detailTime(value:String):String = runCatching {
     var reason by remember{mutableStateOf("")}
     var shared by remember{mutableStateOf(false)}
     var pendingFile by remember{mutableStateOf<JSONObject?>(null)}
-    var fileMessage by remember{mutableStateOf("")}
+
     var selected by remember{mutableStateOf<Pair<String,String>?>(null)}
     fun perform(block:suspend ()->Unit){
         if(busy)return
