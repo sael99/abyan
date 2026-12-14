@@ -819,7 +819,15 @@ export async function listLetters(
   }
 ): Promise<Letter[]> {
   const limitCount = params.limit || 100;
-  const search = (params.search || '').trim().toLowerCase();
+  // Match Arabic-Indic, Eastern Arabic-Indic and Latin digits in either
+  // direction without rewriting the archived document or its reference.
+  const searchText = (value: string) => {
+    const lower = value.toLowerCase();
+    return params.box === 'archive'
+      ? lower.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16))
+      : lower;
+  };
+  const search = searchText((params.search || '').trim());
   let results: Letter[] = [];
 
   if (isCloudFirestoreAvailable()) {
@@ -900,11 +908,11 @@ export async function listLetters(
   if (search) {
     results = results.filter(
       (letter) =>
-        letter.referenceNumber.toLowerCase().includes(search) ||
-        letter.title.toLowerCase().includes(search) ||
-        letter.body.toLowerCase().includes(search) ||
-        (letter.paperIntake && (letter.paperIntake.reference.toLowerCase().includes(search) || letter.paperIntake.sender.toLowerCase().includes(search))) ||
-        (letter.directives && letter.directives.some(d => d.notes.toLowerCase().includes(search)))
+        searchText(letter.referenceNumber).includes(search) ||
+        searchText(letter.title).includes(search) ||
+        searchText(letter.body).includes(search) ||
+        (letter.paperIntake && (searchText(letter.paperIntake.reference).includes(search) || searchText(letter.paperIntake.sender).includes(search))) ||
+        (letter.directives && letter.directives.some(d => searchText(d.notes).includes(search)))
     );
   }
 

@@ -104,7 +104,7 @@ async function processNextJob(): Promise<void> {
       const file = await getPrivateAttachmentStream(job.storagePath, job.id);
       if (!file || file.size > MAX_FILE_SIZE) throw new Error('Source file unavailable');
       const { readArabicDocument } = await import('./ocrEngine.js');
-      result.text = await readArabicDocument(await buffer(file.stream as Readable), job.fileType);
+      result.text = await readArabicDocument(await buffer(file.stream as Readable), job.fileType, { indexDigits: true });
       result.state = 'ready';
     } catch {
       result.state = job.attempts >= 3 ? 'failed' : 'queued';

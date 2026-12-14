@@ -31,7 +31,9 @@ function sensitiveLine(line:Line,terms:string[]):boolean {
  for(const word of line.words){
    const value=word.text.normalize('NFKC').replace(/[\p{Cf}\s]/gu,'');
    const n=value.match(/\p{Nd}/gu)?.length??0;
-   const weak=word.confidence<70;
+   // A reasonably legible label is not part of a number. Only very uncertain
+   // letter-only tokens may stand in for digits that OCR read as a word.
+   const weak=word.confidence<(!n && /^\p{L}+$/u.test(value) ? 45 : 70);
    if(!n && !weak && /\p{L}/u.test(value)){
      digits=0;left=Infinity;right=-Infinity;uncertain=false;
      continue;
@@ -48,6 +50,34 @@ function sensitiveLine(line:Line,terms:string[]):boolean {
    if(word.confidence<25 && word.bbox.x1-word.bbox.x0>=height*3.1)return true;
  }
  return false;
+}
+
+// OCR sometimes joins independent table columns into a single line. Narrow
+// a numeric mask only when the number is still detected in its own column.
+// Never split names, emails, user-supplied terms or ambiguous number groups.
+function redactionBounds(line:Line,terms:string[]){
+ const whole=line.bbox;
+ const height=whole.y1-whole.y0;
+ if(height<=0 || line.words.length<2 || !/\p{Nd}/u.test(line.text) ||
+    /الاسم|اسمي|اسم المواطن|@/.test(line.text) ||
+    terms.some(term=>term.trim() && line.text.includes(term.trim())))return whole;
+ const ordered=[...line.words].sort((a,b)=>a.bbox.x0-b.bbox.x0);
+ const cells:{left:number;right:number;words:Line['words']}[]=[];
+ for(const word of ordered){
+   const {x0,x1}=word.bbox;
+   const cell=cells.at(-1);
+   if(!cell || x0-cell.right>4*height)cells.push({left:x0,right:x1,words:[word]});
+   else{cell.right=Math.max(cell.right,x1);cell.words.push(word);}
+ }
+ if(cells.length<2)return whole;
+ const protectedCells=cells.filter(cell=>cell.words.some(w=>w.confidence<70 ||
+    !/^[\p{L}\p{M}]+$/u.test(w.text.replace(/\p{Cf}/gu,''))));
+ if(protectedCells.length!==1)return whole;
+ const cell=protectedCells[0];
+ const words=line.words.filter(w=>cell.words.includes(w));
+ const text=words.map(w=>w.text).join(' ');
+ if(!sensitiveLine({...line,words,text},terms))return whole;
+ return {...whole,x0:Math.max(whole.x0,cell.left),x1:Math.min(whole.x1,cell.right)};
 }
 
 let busy=false;
@@ -76,7 +106,7 @@ export async function redactCitizenFile(bytes:Buffer,mime:string,terms:string[],
     ctx.fillStyle='#000';
     for(const line of lines){
       if(!sensitiveLine(line,terms))continue;
-      const {x0,y0,x1,y1}=line.bbox;
+      const {x0,y0,x1,y1}=redactionBounds(line,terms);
       // Extend the detected line by about two digit widths at either edge.
       // A vertical reading must never expand to a page-wide rectangle.
       const size=Math.min(x1-x0,y1-y0);

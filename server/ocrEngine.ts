@@ -8,7 +8,110 @@ const languagePath = join(dirname(require.resolve('@tesseract.js-data/ara/packag
 const MAX_PDF_PAGES = 40;
 const MAX_TEXT_LENGTH = 100_000;
 
-export async function readArabicDocument(bytes: Buffer, mime: string): Promise<string> {
+// Search-only fallback for printed Arabic-Indic digit runs. The Arabic language
+// model often transcribes these as unrelated Western numbers. Keep its original
+// text; separate possible index terms from it and never use them for redaction.
+const digitShapes = [
+  ['..#.. .###. ##### ##### ##### .###. ..#..'],
+  ['##... .###. ..##. ...## ...## ...## ....#'],
+  ['#...# ##### .###. ..##. ..##. ...#. ...#.', '##..# .#### .#... ..#.. ..#.. ..#.. ..#..'],
+  ['#.#.# ##### .#... .#... .#... .#... .#...', '#.### .#### .#... .##.. ..#.. ..#.. ..#..'],
+  ['..##. .##.. ##... ..##. .#... ##... .####'],
+  ['..#.. .###. #...# #...# #...# ##..# .###.'],
+  ['####. ...#. ...#. ...#. ...## ....# ....#'],
+  ['#...# #...# .#.#. .#.#. .#.#. ..#.. ..#..'],
+  ['..#.. ..#.. .#.#. .#.#. .#.#. #...# #...#'],
+  ['.###. #..#. #..#. ####. ...#. ...## ....#'],
+].map(variants => variants.map(shape => Array.from(shape.replace(/ /g, ''), cell => cell === '#' ? 0.85 : 0.1)));
+
+type Glyph = { x: number; y: number; width: number; height: number; center: number };
+
+function indicSearchTerms(pixels: Uint8ClampedArray, width: number, height: number): string[] {
+  const ink = (x: number, y: number) => {
+    const offset = (y * width + x) * 4;
+    return pixels[offset] < 145 && pixels[offset + 3] > 100;
+  };
+  const terms = new Set<string>();
+  const checkRun = (run: Glyph[], before: number, after: number) => {
+    if (run.length < 4 || run.length > 20 || terms.size >= 100) return;
+    const stride = (run[run.length - 1].center - run[0].center) / (run.length - 1);
+    const tall = Math.max(...run.map(g => g.height));
+    if (Math.min(before, after) < stride * 0.52 || tall < 15 || stride < 0.81 * tall || stride > 1.15 * tall) return;
+    let digits = '';
+    for (const glyph of run) {
+      const {x, y, width: w, height: h} = glyph;
+      // The zero is a small dot and one is a narrow stroke. Reject tiny or
+      // uncertain characters rather than returning a partially guessed number.
+      if (w < 5 || h < 7 || w >= stride || (h < 0.58 * tall && h >= 0.48 * tall)) return;
+      const cells: number[] = [];
+      for (let j = 0; j < 7; j++) {
+        const top = y + Math.round(j * h / 7), bottom = y + Math.round((j + 1) * h / 7);
+        for (let i = 0; i < 5; i++) {
+          const left = x + Math.round(i * w / 5), right = x + Math.round((i + 1) * w / 5);
+          let dark = 0;
+          for (let col = left; col < right; col++) for (let row = top; row < bottom; row++) if (ink(col, row)) dark++;
+          cells.push(dark / ((right - left) * (bottom - top)));
+        }
+      }
+      const group = h < tall * 0.48 ? 0 : w / h < 0.385 ? 1 : 2;
+      const scores = digitShapes.map((variants, digit) => {
+        if (Math.min(digit, 2) !== group) return Infinity;
+        return Math.min(...variants.map(shape => shape.reduce((sum, v, k) => sum + (v - cells[k]) ** 2, 0) / cells.length));
+      });
+      const best = Math.min(...scores);
+      if (best > 0.135 || scores.filter(score => score - best < 0.012).length !== 1) return;
+      const digit = scores.indexOf(best);
+      // Discard narrow strokes resembling six and filled shoulders resembling seven.
+      if (digit === 6 && w / h < 0.48) return;
+      if (digit === 7 && cells[2] + cells[7] + cells[12] > 0.1) return;
+      // A low right shoulder can be a Persian four rather than two or three.
+      if ((digit === 2 || digit === 3) && cells[4] + cells[9] - cells[14] < 0.75) return;
+      digits += digit;
+    }
+    terms.add(digits);
+  };
+  const occupied = (y: number) => {
+    for (let x = 0; x < width; x++) if (ink(x, y)) return true;
+    return false;
+  };
+  for (let y = 0; y < height && terms.size < 100;) {
+    if (!occupied(y)) { y++; continue; }
+    const start = y++;
+    while (y < height && occupied(y)) y++;
+    if (y - start < 15 || y - start > 180) continue;
+    let run: Glyph[] = [], before = Infinity;
+    let left = -1, top = y, bottom = start;
+    for (let x = 0; x <= width; x++) {
+      let filled = false;
+      if (x < width) for (let row = start; row < y; row++) {
+        if (!ink(x, row)) continue;
+        filled = true;
+        top = Math.min(row, top);
+        bottom = Math.max(row + 1, bottom);
+      }
+      if (filled) {
+        if (left < 0) left = x;
+      } else if (left >= 0) {
+        const glyph = {x: left, y: top, width: x - left, height: bottom - top, center: (left + x) / 2};
+        const previous = run[run.length - 1];
+        // Compare long gaps with the whole line: adjacent zeros are both short.
+        if (previous && (left - previous.x - previous.width > 2 * (y - start) ||
+            (run.length >= 2 && Math.abs((glyph.center - previous.center) / ((previous.center - run[0].center) / (run.length - 1)) - 1) > 0.21))) {
+          const gap = left - previous.x - previous.width;
+          checkRun(run, before, gap);
+          run = [];
+          before = gap;
+        }
+        run.push(glyph);
+        left = -1; top = y; bottom = start;
+      }
+    }
+    checkRun(run, before, Infinity);
+  }
+  return [...terms];
+}
+
+export async function readArabicDocument(bytes: Buffer, mime: string, options: { indexDigits?: boolean } = {}): Promise<string> {
   const worker = await createWorker('ara', 1, { langPath: languagePath, cacheMethod: 'none', gzip: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   async function extract(): Promise<string> {
@@ -38,7 +141,36 @@ export async function readArabicDocument(bytes: Buffer, mime: string): Promise<s
         await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
       }
     };
-    if (mime !== 'application/pdf') return (await recognize(bytes)).slice(0, MAX_TEXT_LENGTH);
+    const terms = new Set<string>();
+    const collect = (canvas: import('@napi-rs/canvas').Canvas) => {
+      const { width, height } = canvas;
+      if (!options.indexDigits || width * height > 6_250_000 || terms.size >= 100) return;
+      const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+      for (const term of indicSearchTerms(pixels, width, height)) {
+        terms.add(term);
+        if (terms.size >= 100) break;
+      }
+    };
+    const finish = (text: string) => {
+      const extra = [...terms].filter(term => !text.includes(term));
+      // Avoid introducing searchable labels absent from the source document.
+      const suffix = extra.length ? '\n≈ ' + extra.join(' ') : '';
+      return (text + suffix).slice(0, MAX_TEXT_LENGTH);
+    };
+    if (mime !== 'application/pdf') {
+      const text = await recognize(bytes);
+      if (options.indexDigits) {
+        try {
+          const image = await loadImage(bytes);
+          if (image.width * image.height <= 6_250_000) {
+            const canvas = createCanvas(image.width, image.height);
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            collect(canvas);
+          }
+        } catch { /* Optional indexing must not discard a valid OCR result. */ }
+      }
+      return finish(text);
+    }
 
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const loading = getDocument({
@@ -64,12 +196,13 @@ export async function readArabicDocument(bytes: Buffer, mime: string): Promise<s
             canvasContext: context as unknown as CanvasRenderingContext2D,
           }).promise;
           const recognized = await recognize(canvas.toBuffer('image/png'));
+          try { collect(canvas); } catch { /* Retain the original page text. */ }
           pages.push([text, recognized].filter(Boolean).join('\n'));
         } finally {
           page.cleanup();
         }
       }
-      return pages.join('\n').slice(0, MAX_TEXT_LENGTH);
+      return finish(pages.join('\n'));
     } finally {
       await loading.destroy();
     }

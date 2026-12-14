@@ -250,6 +250,13 @@ async function runAllTests() {
     'أرشفة الصحة لم تؤثر إطلاقاً على صندوق المالية'
   );
 
+  for (const digits of ['٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹']) {
+    const search = archivedInHealth.referenceNumber.replace(/[0-9]/g, d => digits[Number(d)]);
+    const found = await listLetters(healthManager, { box: 'archive', search });
+    assert(search !== archivedInHealth.referenceNumber && found.some(row => row.id === archivedInHealth.id),
+      'البحث في أرشيف المكتب بمرجع مكتوب بالأرقام ' + digits);
+  }
+
   // التحقق من استعادة المراسلة في الصحة
   const unarchivedInHealth = await unarchiveLetter('demo_sent_letter_01', healthManager);
   assert(
