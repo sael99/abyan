@@ -1,0 +1,79 @@
+name: Acceptance UI letters16
+on:
+  push:
+    branches: [acceptance/letters16]
+permissions:
+  contents: read
+jobs:
+  mail-screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 33
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build isolated screenshot fixture
+        run: |
+          python3 -u mail.py --prepare
+          gradle -p android-compose assembleDebug -PabyanOrigin=https://fixture.invalid
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          profile: pixel_2
+          api-level: 30
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -g android-compose/app/build/outputs/apk/debug/*.apk
+            python3 -u mail.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mail-screens
+          path: mail-screens/*
+
+  actions-screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 33
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build isolated screenshot fixture
+        run: |
+          python3 -u actions.py --prepare
+          gradle -p android-compose assembleDebug -PabyanOrigin=https://fixture.invalid
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          profile: pixel_2
+          api-level: 30
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -g android-compose/app/build/outputs/apk/debug/*.apk
+            python3 -u actions.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actions-screens
+          path: actions-screens/*
+
