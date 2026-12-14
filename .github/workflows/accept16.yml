@@ -5,6 +5,12 @@ on:
 permissions: { contents: read }
 jobs:
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        with_image: ['1','0']
+    env:
+      QA_ATTACH: ${{ matrix.with_image }}
     runs-on: ubuntu-latest
     timeout-minutes: 22
     services:

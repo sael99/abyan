@@ -38,7 +38,7 @@ def observe():
 def inspect_screen():
     nodes=observe()
     # Discard editable fields and all password values.
-    print("Visible controls",[(n.get("text","")[:55],n.get("bounds")) for n in nodes
+    print("Foreground packages",list(set(n.get("package") for n in nodes)));print("Visible controls",[(n.get("text","")[:55],n.get("bounds")) for n in nodes
         if n.get("package")==PACKAGE and n.get("text") and n.get("password")!="true"
         and n.get("class")!="android.widget.EditText" and PASSWORD not in n.get("text")][:22],flush=True)
 
@@ -134,7 +134,19 @@ def attach_image():
         nodes=[n for n in observe() if "documentsui" in n.get("package","").lower()]
         targets=[n for n in nodes if any(TITLE in n.get(k,"") for k in ("text","content-desc"))]
         if targets:
-            tap(targets[0])
+            chosen=next((x for x in targets if TITLE in x.get("text","")),targets[0])
+            print("picker",[(x.get("resource-id"),x.get("class"),x.get("bounds")) for x in targets],flush=True)
+            tap(chosen)
+            time.sleep(1.0)
+            for step in range(4):
+                nodes=observe()
+                if any(n.get("package")==PACKAGE for n in nodes):break
+                print("picker after",[(x.get("resource-id"),x.get("text","")[:44]) for x in nodes if x.get("text") or x.get("clickable")=="true"][:18],flush=True)
+                btn=next((x for x in nodes if x.get("text","").lower() in ["open","select","use this file","ok","done","اختيار","فتح","موافق"] and x.get("enabled")=="true"),None)
+                if btn is not None:tap(btn)
+                else:
+                    adb("shell","input","keyevent",66)
+                time.sleep(1.2)
             break
         if attempt>=2:
             # Prefer stable UI ids and file names. Localized labels are fallbacks
