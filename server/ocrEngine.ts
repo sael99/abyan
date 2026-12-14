@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { createWorker, PSM } from 'tesseract.js';
 
 const require = createRequire(import.meta.url);
@@ -14,11 +14,26 @@ export async function readArabicDocument(bytes: Buffer, mime: string): Promise<s
   async function extract(): Promise<string> {
     await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
     const recognize = async (image: Buffer) => {
-      const text = (await worker.recognize(image)).data.text.trim();
-      if (text) return text;
-      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+      let best = (await worker.recognize(image)).data;
       try {
-        return (await worker.recognize(image)).data.text.trim();
+        if (!best.text.trim()) {
+          await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+          best = (await worker.recognize(image)).data;
+        }
+        const text = best.text.trim();
+        // Recheck uncertain short headings only. Never replace a multi-line page with a single line.
+        if (text && (best.confidence >= 90 || text.includes('\n') || text.length > 80)) return text;
+        const source = await loadImage(image).catch(() => null);
+        if (!source || source.width < 900 || source.width < 2 * source.height) return text;
+        const width = 448;
+        const preview = createCanvas(width, Math.max(1, Math.round(source.height * width / source.width)));
+        preview.getContext('2d').drawImage(source, 0, 0, width, preview.height);
+        await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+        const line = (await worker.recognize(preview.toBuffer('image/png'))).data;
+        const candidate = line.text.trim();
+        if (line.confidence < 60 || !/[\p{L}\p{N}]{2}/u.test(candidate)) return text;
+        if (text && (line.confidence <= best.confidence || candidate.length < text.length * 0.8)) return text;
+        return candidate;
       } finally {
         await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
       }
