@@ -2,7 +2,7 @@ set -eu
 old=306e624f86862ce656e73621733820ab3807dc79
 curl -fsSL --retry 3 "https://raw.githubusercontent.com/sael99/abyan/$old/downloads/abyan-compose-rc.apk" -o base.apk
 echo 'f2926f07d9fc6b05f79cdf8589993b72653bd4dc01783ecdfa2985da3dda67ef  downloads/abyan-compose-rc.apk' | sha256sum -c
-echo '6f1ee597ff42b723d011a8b25c0bf5c2b87100a6de8ea3cb5c7b6c63bb6dc155  base.apk'|sha256sum -c
+echo 'b612e53c7bd9d799edb87b1a4ae76d40193b0513712d5fcba893d6d0f3fe0b47  base.apk'|sha256sum -c
 adb install base.apk
 adb shell am start -W -n org.abyan.correspondence.compose/.Standard
 sleep 6
