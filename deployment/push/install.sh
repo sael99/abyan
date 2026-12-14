@@ -1,6 +1,5 @@
 set -eu
 base=/opt/abyan/push
-ops=/opt/abyan/operations-vps-preview
 web=/var/www/abyan-portal/public
 corr=/opt/abyan/correspondence-office-login
 install -d "$base" "$web/push"
@@ -9,22 +8,8 @@ install -m 644 worker.js index.html settings.css "$web/push/"
 install -m 644 client.bundle.js "$web/push/settings-v1.js"
 install -m 644 abyan-push.service /etc/systemd/system/
 sudo -u abyan-app psql -X -v ON_ERROR_STOP=1 -d abyan_correspondence -f - <schema.sql
-install -m 644 assignment-push.ts "$ops/"
 python3 - <<'PY'
 from pathlib import Path
-ops=Path('/opt/abyan/operations-vps-preview')
-p=ops/'services.ts'
-s=p.read_text()
-if 'pushAssignee' not in s:
- old='const event = stamp(user, label);'
- assert s.count(old)==1
- p.write_text(s.replace(old,"const event = { ...stamp(user, label), ...(action === 'assign' ? { pushAssignee: record.assignedTo } : {}) };"))
-p=ops/'server.ts'
-s=p.read_text()
-if 'startAssignmentPush' not in s:
- old='const app = createApp'
- assert s.count(old)==1
- p.write_text("import { startAssignmentPush } from './assignment-push.ts';\n"+s.replace(old,"startAssignmentPush(() => store.read(state => [...state.incidents.values()].map(({id, internalHistory}) => ({id, internalHistory}))));\n"+old))
 p=Path('/etc/nginx/sites-available/abyan-portal')
 s=p.read_text()
 if '/api/push/' not in s:
@@ -36,11 +21,11 @@ echo 'limit_req_zone $binary_remote_addr zone=abyan_push_rate:1m rate=2r/s;' >/e
 nginx -t
 systemctl daemon-reload
 systemctl enable --now abyan-push
-systemctl restart abyan-push abyan-operations
+systemctl restart abyan-push
 systemctl reload nginx
 python3 - <<'PY'
 from pathlib import Path
-for name,channel in [('/var/www/abyan-portal/public/index.html','public'),('/opt/abyan/correspondence-office-login/dist/index.html','staff'),('/opt/abyan/operations-vps-preview/dist/index.html','operations')]:
+for name,channel in [('/var/www/abyan-portal/public/index.html','public'),('/opt/abyan/correspondence-office-login/dist/index.html','staff')]:
  p=Path(name)
  s=p.read_text()
  if 'href="/push/' in s: continue

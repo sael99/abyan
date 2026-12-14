@@ -5,7 +5,7 @@ import type { PortalContent } from './portalContent';
 
 declare global {
   interface Window {
-    ABYAN_PORTAL?: { correspondenceUrl?: string; operationsUrl?: string };
+    ABYAN_PORTAL?: { correspondenceUrl?: string };
   }
 }
 
@@ -20,7 +20,6 @@ function platformLink(value: string | undefined, fallback: string) {
 }
 
 export const correspondenceLink = platformLink(window.ABYAN_PORTAL?.correspondenceUrl, '/correspondence/');
-const operationsLink = platformLink(window.ABYAN_PORTAL?.operationsUrl, '/operations/');
 
 // Adapt the earlier published hero defaults while keeping editor-authored copy and link destinations.
 export function citizenHomepage(home: Homepage): Homepage {
@@ -45,7 +44,6 @@ for (const section of [homepage.header, ...homepage.sections, homepage.footer]) 
 }
 homepage.sections.find(section => section.id === 'quick')?.items.push(
   { id: 'correspondence', title: 'المراسلات الحكومية', description: 'دخول الموظفين', href: correspondenceLink, image: null },
-  { id: 'operations', title: 'غرف العمليات', description: 'البلاغات والتنسيق', href: operationsLink, image: null },
 );
 
 const publication = { status: 'published' as const, revision: 1, updatedAt: '' };

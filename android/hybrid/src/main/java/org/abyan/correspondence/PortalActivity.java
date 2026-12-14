@@ -38,7 +38,7 @@ public final class PortalActivity extends MainActivity {
         String notification = notificationUrl(getIntent());
         if (notification != null) return notification;
         String start = config == null ? "" : config.getString("start_section");
-        return ORIGIN + ("operations".equals(start) ? "/operations/" : "correspondence".equals(start) ? "/correspondence/" : "/");
+        return ORIGIN + ("correspondence".equals(start) ? "/correspondence/" : "/");
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -62,7 +62,6 @@ public final class PortalActivity extends MainActivity {
                     org.json.JSONObject fields=new org.json.JSONObject(message.getData());
                     String channel=fields.getString("channel");
                     boolean matches=("staff".equals(channel) && path.startsWith("/correspondence/")) ||
-                        ("operations".equals(channel) && path.startsWith("/operations/")) ||
                         ("citizen".equals(channel) && (path.startsWith("/citizen") || path.startsWith("/services/")));
                     if(matches) DevicePush.account(getApplicationContext(),channel,fields,fields.optBoolean("logout",false));
                 }catch(org.json.JSONException ignored){}

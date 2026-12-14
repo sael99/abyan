@@ -1,4 +1,4 @@
-const sections = {test:'/push/',letter:'/correspondence/',operations:'/operations/',citizen:'/services/track',news:'/news',announcement:'/announcements'};
+const sections = {test:'/push/',letter:'/correspondence/',citizen:'/services/track',news:'/news',announcement:'/announcements'};
 function notificationPath(kind, itemId) {
   const section = sections[kind];
   if (!itemId || !/^[a-zA-Z0-9_-]{1,160}$/.test(itemId)) return section;
@@ -6,7 +6,6 @@ function notificationPath(kind, itemId) {
   switch (kind) {
     case 'letter': return section + '?letter=' + id;
     case 'citizen': return section + '?reference=' + id;
-    case 'operations': return section + 'incidents/' + id;
     case 'news': case 'announcement': return section + '/' + id;
     default: return section;
   }
@@ -28,7 +27,7 @@ self.addEventListener('notificationclick', event => {
     const exact = windows.find(client => client.url === url.href);
     if (exact) return exact.focus();
     // Staff sessions are scoped to a tab. Reuse an open platform tab for protected detail views.
-    const base = ['/correspondence/','/operations/'].find(prefix => url.pathname.startsWith(prefix));
+    const base = ['/correspondence/'].find(prefix => url.pathname.startsWith(prefix));
     const platform = base && windows.find(client => new URL(client.url).pathname.startsWith(base));
     if (platform) {
       const target = await platform.navigate(url.href).catch(() => null);

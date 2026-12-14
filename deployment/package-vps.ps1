@@ -65,14 +65,6 @@ try {
     'server' = 'server'
     'shared' = 'shared'
   }
-  $operationsFiles = @{}
-  foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'abyan-operations') -File) {
-    if ($file.Name -in @('README.md', 'package.json', 'package-lock.json', 'index.html', 'style.css') -or
-        ($file.Extension -in @('.ts', '.tsx') -and $file.Name -notlike '*.test.ts')) {
-      $operationsFiles[$file.Name] = Join-Path 'abyan-operations' $file.Name
-    }
-  }
-  Write-Package 'abyan-operations-vps.zip' $operationsFiles @{}
 } finally {
   Pop-Location
 }

@@ -24,7 +24,7 @@ export function HomeSections({home,content,feed,imageUrl=publicHomeImage}:{home:
  switch(s.id){
  case 'hero':return <section className="welcome-section ag-welcome"><div className="shell welcome-grid"><div className="welcome-copy"><span className="eyebrow">{t.eyebrow}</span><h1>{t.title}</h1><p>{t.description}</p><Buttons items={s.items} url={imageUrl}/>{t.note&&!isPreviewNote(t.note)&&<p className="welcome-note">{t.note}</p>}</div></div></section>;
  case 'quick': {
-   const isStaff=(item:HomeItem)=>['correspondence','operations','staff'].includes(item.id)||['/staff','/correspondence','/operations'].includes(item.href.replace(/\/$/,''));
+   const isStaff=(item:HomeItem)=>['correspondence','staff'].includes(item.id)||['/staff','/correspondence'].includes(item.href.replace(/\/$/,''));
    const staff=s.items.filter(isStaff);
    const link=(i:HomeItem)=><a key={i.id} href={i.href||'#main-content'}>{i.image?itemPhoto(i):<ClipboardList/>}<span><small>{i.description}</small><strong>{i.title}</strong></span><ArrowUpLeft/></a>;
    return <section className="shell home-quick-section">{photo(s)}<div className="quick-links" aria-label={t.title}>{s.items.filter(i=>!isStaff(i)).map(link)}</div>

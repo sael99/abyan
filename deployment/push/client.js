@@ -9,7 +9,6 @@ const pages={
   public:{title:'إشعارات أخبار أبين وإعلاناتها',enabled:'إشعارات الأخبار والإعلانات مفعّلة على هذا الجهاز'},
   citizen:{title:'إشعارات طلب المواطن',description:'أدخل بيانات متابعة طلبك ليصلك تنبيه على هذا الجهاز عندما تحدّث الجهة حالته.',example:'يوجد تحديث على طلبك',enabled:'تم تفعيل إشعارات الطلب على هذا الجهاز'},
   staff:{title:'إشعارات المراسلات والإحالات',description:'يصلك تنبيه عند ورود مراسلة أو إحالة إلى حسابك. اضغط على التنبيه لفتح المراسلة.',example:'لديك مراسلة جديدة أو إحالة',enabled:'تم تفعيل إشعارات المراسلات على هذا الجهاز'},
-  operations:{title:'إشعارات غرف العمليات',description:'يصلك تنبيه عندما يُسند إليك بلاغ في غرف العمليات.',example:'أُسند إليك بلاغ',enabled:'تم تفعيل إشعارات غرف العمليات على هذا الجهاز'}
 };
 const requested=new URLSearchParams(location.search).get('channel');
 const referrer=document.referrer?new URL(document.referrer):null;
@@ -85,7 +84,7 @@ function mobileToken(remove){
 form.addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;
   const deleting=e.submitter?.value==='remove';
-  const sessionKey=scope==='staff'?'abyan_gov_token':scope==='operations'?'abyan-operations-session':'';
+  const sessionKey=scope==='staff'?'abyan_gov_token':'';
   busy=true;++sequence;render();
   try{
     const session=sessionKey&&sessionStorage.getItem(sessionKey);

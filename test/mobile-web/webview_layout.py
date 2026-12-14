@@ -57,7 +57,7 @@ def call(method,params=None):
 def js(code):
     return call("Runtime.evaluate",{"expression":code,"returnByValue":True})["result"].get("value")
 origin="https://188.245.14.17"
-for path,selector in [("/services/complaints/apply","select[name=kind]"),("/services/track","input[name=reference]"),("/correspondence/","form"),("/operations/","form"),("/verify","dialog.viewport-dialog[open]")]:
+for path,selector in [("/services/complaints/apply","select[name=kind]"),("/services/track","input[name=reference]"),("/correspondence/","form"),("/verify","dialog.viewport-dialog[open]")]:
     call("Page.navigate",{"url":origin+path})
     for _ in range(90):
         if js("location.pathname==="+json.dumps(path)+" && !!document.querySelector("+json.dumps(selector)+")"):break

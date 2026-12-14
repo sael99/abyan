@@ -20,7 +20,6 @@ public final class PushService extends FirebaseMessagingService {
         if (kind == null || !DevicePush.accepts(this,kind,id,data.get("binding"))) return;
         switch (kind) {
             case "letter": path = "/correspondence/" + (hasId ? "?letter=" + id : ""); break;
-            case "operations": path = "/operations/" + (hasId ? "incidents/" + id : ""); break;
             case "news": path = "/news" + (hasId ? "/" + id : ""); break;
             case "announcement": path = "/announcements" + (hasId ? "/" + id : ""); break;
             case "citizen": path = "/services/track" + (hasId ? "?reference=" + id : ""); break;
@@ -29,7 +28,7 @@ public final class PushService extends FirebaseMessagingService {
         }
         NotificationManager manager = getSystemService(NotificationManager.class);
         boolean isPublic="news".equals(kind)||"announcement".equals(kind);
-        boolean urgent="operations".equals(kind)||"urgent".equals(data.get("priority"));
+        boolean urgent="urgent".equals(data.get("priority"));
         String channel=urgent?"urgent_updates":isPublic?"public_news":"private_updates";
         NotificationChannel category=new NotificationChannel(channel,urgent?"التكليفات والمراسلات العاجلة":isPublic?"أخبار وإعلانات أبين":"تحديثات الحساب",urgent?NotificationManager.IMPORTANCE_HIGH:NotificationManager.IMPORTANCE_DEFAULT);
         category.enableVibration(urgent);

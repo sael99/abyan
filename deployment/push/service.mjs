@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {readFileSync, chmodSync, unlinkSync, existsSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 const require=createRequire(process.env.ABYAN_PACKAGE);
 const express=require('express'), {Pool}=require('pg');
@@ -12,24 +12,24 @@ const app=express();
 app.use(express.json({limit:'5kb'}));
 async function subscribe(req,res){
  const {channel,token,reference,phone,code,binding}=req.body??{};
- if(!['staff','citizen','operations','public'].includes(channel)||typeof token!=='string'|| !/^[\w:.-]{60,2048}$/.test(token))return res.sendStatus(400);
+ if(!['staff','citizen','public'].includes(channel)||typeof token!=='string'|| !/^[\w:.-]{60,2048}$/.test(token))return res.sendStatus(400);
  if(req.method==='DELETE'){
    await pool.query('DELETE FROM push_devices WHERE token=$1 AND channel=$2',[token,channel]);return res.sendStatus(204);
  }
  let subject='all';
  if(channel!=='public'){
    const citizen=channel==='citizen';
-   const url=citizen?'http://127.0.0.1:3002/api/citizen/track':channel==='staff'?'http://127.0.0.1:3002/api/auth/me':'http://127.0.0.1:3100/api/session';
+   const url=citizen?'http://127.0.0.1:3002/api/citizen/track':'http://127.0.0.1:3002/api/auth/me';
    const auth=await fetch(url,{method:citizen?'POST':'GET',headers:{authorization:req.get('Authorization')||'','Content-Type':'application/json'},body:citizen?JSON.stringify({reference,phone,code}):undefined,signal:AbortSignal.timeout(6000)});
    if(!auth.ok)return res.sendStatus(auth.status===429?429:403);
    const v=await auth.json();
-   subject=citizen?v.reference:channel==='staff'?v.user?.uid:v.id;
+   subject=citizen?v.reference:v.user?.uid;
    if(!subject || (channel==='staff'&&!v.user.isActive))return res.sendStatus(403);
  }
  const c=await pool.connect();try{
  await c.query('BEGIN');
  await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[token]);
- if(channel==='staff'||channel==='operations')await c.query('DELETE FROM push_devices WHERE token=$1 AND channel=$2 AND subject<>$3',[token,channel,subject]);
+ if(channel==='staff')await c.query('DELETE FROM push_devices WHERE token=$1 AND channel=$2 AND subject<>$3',[token,channel,subject]);
  const inserted=await c.query('INSERT INTO push_devices(token,channel,subject) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[token,channel,subject]);
  if(typeof binding==="string" && /^[a-f0-9-]{36}$/.test(binding))await c.query("UPDATE push_devices SET binding=$4 WHERE token=$1 AND channel=$2 AND subject=$3",[token,channel,subject,binding]);
  if(inserted.rowCount)await c.query("INSERT INTO push_delivery(token,channel,subject,kind) VALUES($1,$2,$3,'test')",[token,channel,subject]);
@@ -54,19 +54,7 @@ app.post('/api/push/receipt',(req,res)=>{
  pool.query('UPDATE push_receipts SET displayed=now() WHERE receipt=$1 AND displayed IS NULL',[req.body.receipt]).then(()=>res.sendStatus(204)).catch(()=>res.sendStatus(503));
 });
 app.listen(3194,'127.0.0.1');
-const internal=express();internal.use(express.json());
-internal.post('/assignment',async(req,res)=>{
- const {id,user,at,incidentId}=req.body;
- try{
- await pool.query(`WITH fresh AS (INSERT INTO push_operations_seen(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id)
- INSERT INTO push_delivery(token,channel,subject,kind,item_id) SELECT token,channel,subject,'operations',$4 FROM push_devices,fresh WHERE channel='operations' AND subject=$2 AND registered <= $3`,[id,user,at,incidentId ?? id.slice(0,id.lastIndexOf(':'))]);
- res.sendStatus(204);
- }catch{res.sendStatus(503)}
-});
-const sock='/run/abyan-push/operations.sock';
-if(existsSync(sock))unlinkSync(sock);
-internal.listen(sock,()=>chmodSync(sock,0o660));
-const labels={test:'اكتمل اختبار إشعارات أبين على جهازك',letter:'لديك مراسلة جديدة أو إحالة',citizen:'يوجد تحديث على طلبك',news:'نُشر خبر جديد في بوابة أبين',announcement:'نُشر إعلان جديد في بوابة أبين',operations:'أُسند إليك بلاغ'};
+const labels={test:'اكتمل اختبار إشعارات أبين على جهازك',letter:'لديك مراسلة جديدة أو إحالة',citizen:'يوجد تحديث على طلبك',news:'نُشر خبر جديد في بوابة أبين',announcement:'نُشر إعلان جديد في بوابة أبين'};
 async function deliver(){
  const {rows}=await pool.query(`SELECT d.*,p.binding,
  CASE WHEN d.kind IN ('news','announcement') THEN coalesce(b.body#>>'{published,title}',a.body->>'title') END AS headline,
@@ -75,10 +63,10 @@ async function deliver(){
  LEFT JOIN abyan_documents b ON b.collection='portalBulletins' AND b.id=d.item_id AND d.kind IN ('news','announcement')
  LEFT JOIN abyan_documents a ON a.collection='portalArticles' AND a.id=d.item_id AND a.body->>'status'='published' AND d.kind IN ('news','announcement')
  LEFT JOIN abyan_documents l ON l.collection='letters' AND l.id=d.item_id AND d.kind='letter'
- WHERE d.due<=now() ORDER BY d.id LIMIT 40`);
+ WHERE d.channel IN ('staff','public','citizen') AND d.kind IN ('test','letter','citizen','news','announcement') AND d.due<=now() ORDER BY d.id LIMIT 40`);
  for(const d of rows){
  try{
- const urgent=d.kind==="operations" || ["urgent","top_urgent"].includes(d.letter_priority);
+ const urgent=["urgent","top_urgent"].includes(d.letter_priority);
  if(["news","announcement"].includes(d.kind) && d.item_id && !d.headline){await pool.query("DELETE FROM push_delivery WHERE id=$1",[d.id]);continue}
  const receipt=randomUUID();
  await pool.query('INSERT INTO push_receipts(receipt,channel,kind) VALUES($1,$2,$3)',[receipt,d.channel,d.kind]);

@@ -14,12 +14,17 @@ for (const section of [defaults.header, ...defaults.sections, defaults.footer]) 
 }
 defaults.sections.find(section => section.id === 'quick')?.items.push(
   { id: 'correspondence', title: 'المراسلات الحكومية', description: 'دخول الموظفين', href: '/correspondence/', image: null },
-  { id: 'operations', title: 'غرف العمليات', description: 'متابعة البلاغات', href: '/operations/', image: null },
 );
+// Previously saved layouts may still contain the retired staff shortcut.
+function activeSection(section: HomeSection): HomeSection {
+  return {...section, items: section.items.filter(item =>
+    item.id !== 'operations' && !/^\/operations(?:[/?#]|$)/i.test(item.href)
+  )};
+}
 export async function readHomepage(){
  const db:FirebaseFirestore.Firestore=getAdminFirestore(),saved=(await db.doc('platform/homepage').get()).data();
  if(saved){
-  const home={revision:saved.revision,sections:saved.sections,header:saved.header,footer:saved.footer} as Homepage;
+  const home={revision:saved.revision,sections:saved.sections.map(activeSection),header:activeSection(saved.header),footer:activeSection(saved.footer)} as Homepage;
   if(home.sections.some(s=>s.id==='announcements'))return home;
   const ids=home.sections.find(s=>s.id==='news')?.sourceIds??[];
   const articles=ids.length?await db.getAll(...ids.map(id=>db.collection('portalArticles').doc(id))):[];
@@ -30,7 +35,7 @@ export async function readHomepage(){
 export function publicHomepage(home:Homepage):Homepage{const redact=(s:HomeSection)=>s.visible?s:{...s,text:{},image:null,items:[],sourceIds:[]};return {...home,sections:home.sections.filter(s=>s.visible),header:redact(home.header),footer:redact(home.footer)};}
 function keys(v:any,allowed:string[]){if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!allowed.includes(k)))fail(400,'حقول إعدادات الصفحة غير صالحة');}
 function str(v:any,max:number,required=false){if(typeof v!=='string'||v.length>max||(required&&!v.trim()))fail(400,'تحقق من النصوص المطلوبة وأطوالها');return v.trim();}
-function href(v:any){const s=str(v,300);if(s&&(!s.startsWith('/')||s.startsWith('//')||/[\\\s<>]/.test(s)))fail(400,'استخدم رابطاً داخلياً يبدأ بشرطة مائلة واحدة /');return s;}
+function href(v:any){const s=str(v,300);if(/^\/operations(?:[/?#]|$)/i.test(s))fail(400,'هذا الرابط لم يعد متاحًا.');if(s&&(!s.startsWith('/')||s.startsWith('//')||/[\\\s<>]/.test(s)))fail(400,'استخدم رابطاً داخلياً يبدأ بشرطة مائلة واحدة /');return s;}
 function image(v:any):HomeImage|null{if(v===null)return null;keys(v,['id','alt','position']);if(typeof v.id!=='string'||!/^[a-f0-9-]{36}$/.test(v.id)||!['center','left','right'].includes(v.position))fail(400,'الصورة أو موضعها غير صالح');return{id:v.id,alt:str(v.alt,300,true),position:v.position};}
 function section(v:any,base:HomeSection):HomeSection{keys(v,['id','visible','text','image','items','sourceIds']);if(v.id!==base.id||typeof v.visible!=='boolean')fail(400,'معرف القسم أو حالة ظهوره غير صالح');keys(v.text,Object.keys(base.text));if(Object.keys(v.text).length!==Object.keys(base.text).length)fail(400,'بيانات نصوص القسم غير مكتملة');const text=Object.fromEntries(Object.keys(base.text).map(k=>[k,k==='linkHref'?href(v.text[k]):str(v.text[k],k==='description'?3000:600,['title','brand'].includes(k))]));
  if(!Array.isArray(v.items)||v.items.length>16||!Array.isArray(v.sourceIds)||v.sourceIds.length>12)fail(400,'عدد عناصر القسم أكبر من الحد المسموح');

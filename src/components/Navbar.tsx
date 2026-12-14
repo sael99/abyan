@@ -20,7 +20,6 @@ import {
   QrCode,
   Send,
   Settings,
-  Shield,
   ShieldAlert,
   Users,
 } from 'lucide-react';
@@ -231,12 +230,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
           <nav id="workspace-navigation" aria-label="أقسام منصة المراسلات" className={(menuOpen ? 'block' : 'hidden') + ' correspondence-rail-links lg:block'}>
             {officeItems.map(renderItem)}
-            {(import.meta.env.VITE_ABYAN_OPERATIONS_URL || import.meta.env.DEV) && (
-              <a href={import.meta.env.VITE_ABYAN_OPERATIONS_URL || 'http://127.0.0.1:3100'} title={sidebarCollapsed ? 'غرف العمليات' : undefined} className={itemClass + ' text-slate-700 hover:bg-slate-100'}>
-                <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className={itemLabelClass}>غرف العمليات</span>
-              </a>
-            )}
+
             <div className="mt-2 border-t border-slate-200 pt-2">
               {accountItems.map(renderItem)}
             </div>

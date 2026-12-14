@@ -54,7 +54,7 @@ object DevicePush {
             .forEach { manager.cancel(it.tag, it.id) }
     }
     @JvmStatic @Synchronized fun account(c:Context,channel:String,details:JSONObject,logout:Boolean){
-        if(channel !in setOf("staff","operations","citizen"))return
+        if(channel !in setOf("staff","citizen"))return
         val prefs=prefs(c)
         val key=if(channel=="citizen")"citizen:"+details.optString("reference") else channel
         if(logout){
@@ -82,7 +82,7 @@ object DevicePush {
     }
     @JvmStatic fun accepts(c:Context,kind:String,id:String?,binding:String?):Boolean{
         if(!allowed(c))return false
-        val key=when(kind){"letter"->"staff";"operations"->"operations";"citizen"->"citizen:"+id;else->return true}
+        val key=when(kind){"letter"->"staff";"citizen"->"citizen:"+id;else->return true}
         return !binding.isNullOrEmpty() && prefs(c).getString(key,null)==binding
     }
 }
