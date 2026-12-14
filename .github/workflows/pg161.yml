@@ -1,0 +1,45 @@
+name: Signed PostgreSQL Android acceptance
+on:
+  push:
+    branches: [acceptance/postgres161]
+permissions: { contents: read }
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        with_image: ['1','0']
+    env:
+      QA_ATTACH: ${{ matrix.with_image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: OnlyEphemeral16
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 4s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+      - run: |
+          bun install --frozen-lockfile
+          bash restore.sh
+          echo "34f4136902bfbd6de9f332c2b01622f1d79050cd93052a73d8b4a287ee02cb10  candidate.apk" | sha256sum -c
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: bash run16.sh
