@@ -13,9 +13,17 @@ def wait(value, attr="text"):
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/directory.xml")
             nodes = ET.fromstring(adb("shell", "cat", "/sdcard/directory.xml"))
+            # A cold start may show the notification prompt after the first dump.
+            later = next((n for n in nodes.iter("node") if n.get("text")=="لاحقًا" and n.get("package")==package),None)
+            if later is not None:
+                tap(later)
+                time.sleep(1)
+                continue
             for node in nodes.iter("node"):
                 if node.get(attr) == value:
                     return node
+            if value == "عن محافظة أبين":
+                adb("shell","input","swipe","650","1710","650","730","400")
         except (ET.ParseError, subprocess.CalledProcessError):
             pass
         time.sleep(1)
@@ -28,19 +36,14 @@ def tap(node):
 package = "org.abyan.correspondence.compose"
 adb("shell","wm","size","1080x2400")
 adb("shell","wm","density","320")
-adb("shell","am","start","-n",package+"/.Standard")
-time.sleep(4)
-adb("shell","uiautomator","dump","/sdcard/start.xml")
-for n in ET.fromstring(adb("shell","cat","/sdcard/start.xml")).iter("node"):
-    if n.get("text")=="لاحقًا":
-        tap(n)
-        break
+adb("shell","am","start","-W","-n",package+"/.Standard")
 for label, expected in [
     ("دليل الخدمات","المتاحة فقط"),
     ("دليل الجهات","بحث"),
     ("المديريات","دليل المديريات"),
     ("تواصل معنا","متابعة بلاغ أو طلب"),
     ("الخصوصية والمساعدة","المساعدة والتواصل"),
+    ("عن محافظة أبين","أبين ومقوماتها"),
 ]:
     wait("أبين أولاً")
     tap(wait("فتح القائمة الجانبية","content-desc"))
@@ -49,4 +52,4 @@ for label, expected in [
     assert package in adb("shell","dumpsys","activity","top")
     adb("shell","input","keyevent","4")
     wait("أبين أولاً")
-    print("PASS",label)
+    print("PASS",label,flush=True)
