@@ -1,0 +1,55 @@
+name: Test isolated correspondence recovery
+on:
+  push:
+    branches: [acceptance/recovery161]
+permissions: { contents: read }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: OnlyEphemeral16
+        ports:
+          - 127.0.0.1:39416:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 4s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Back up and compare every test row
+        env:
+          QA_PG_USER: qa16
+          QA_PG_PORT: 39416
+          QA_PG_PASSWORD: OnlyEphemeral16
+          QA_PLANNING: 'yes'
+        run: |
+          set -euo pipefail
+          pg() { docker exec -i ${{ job.services.postgres.id }} "$@"; }
+          pg psql -U postgres -c "CREATE USER qa16 WITH CREATEDB PASSWORD 'OnlyEphemeral16'"
+          node standalone.mjs
+          db=$(cat isolated.db)
+          [[ "$db" =~ ^wf_[0-9a-f]{32}$ ]]
+          pg pg_dump -U postgres -Fc "$db" > isolated.dump
+          pg createdb -U postgres recovered
+          pg pg_restore -U postgres --exit-on-error --single-transaction -d recovered <isolated.dump
+          for target in "$db" recovered; do
+            pg psql -U postgres -At -d "$target" -c "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public' ORDER BY 1" > "$target.tables"
+            while read -r table; do
+              echo "$table" >> "$target.hash"
+              pg psql -U postgres -At -d "$target" -c "SELECT to_jsonb(t)::text FROM public.$table t ORDER BY 1" | sha256sum >> "$target.hash"
+            done < "$target.tables"
+            pg psql -U postgres -At -d "$target" -c "SELECT path,encode(sha256(contents),'hex') FROM abyan_attachments ORDER BY path" > "$target.files"
+          done
+          cmp "$db.hash" recovered.hash
+          cmp "$db.files" recovered.files
+          test -s recovered.files
+          echo PASS restored $(wc -l < recovered.tables) tables and $(wc -l < recovered.files) attachments
+
