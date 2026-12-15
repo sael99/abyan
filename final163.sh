@@ -7,5 +7,13 @@ adb install "$apk"
 adb shell dumpsys package "$pkg" | grep versionCode=13
 adb shell dumpsys package "$pkg" | grep PushService
 echo PASS installed
-python3 test/mobile-web/compose_directory.py
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+if ! python3 test/mobile-web/compose_directory.py; then
+  adb shell dumpsys activity activities | grep -m 2 ResumedActivity || true
+  adb shell uiautomator dump /sdcard/qa.xml || true
+  adb exec-out cat /sdcard/qa.xml | python3 -c "import sys,xml.etree.ElementTree as ET; print([(x.get('package'), x.get('text','')[:50]) for x in ET.fromstring(sys.stdin.buffer.read()).iter('node') if x.get('text')][:8])"
+  adb logcat -d -b crash | tail -15
+  exit 1
+fi
 python3 android-compose/checks/offline_smoke.py --signed
