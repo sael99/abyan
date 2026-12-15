@@ -1,0 +1,40 @@
+name: Android 1.6.3 Play emulator delivery
+on:
+  push:
+    branches: [acceptance/fcm163emu]
+permissions: { contents: read }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore isolated debug build
+        run: |
+          bash restore.sh
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sudo chmod 666 /dev/kvm
+          image="system-images;android-35;google_apis_playstore;x86_64"
+          for i in 1 2 3; do "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "$image" >/dev/null && break; done
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name test --package "$image" --device pixel_2
+      - name: Boot Android API 35
+        run: |
+          nohup emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot </dev/null >emu.log 2>&1 &
+          timeout 160 adb wait-for-device || { tail -20 emu.log; exit 1; }
+          for i in {1..120}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
+          adb shell svc wifi enable
+          adb shell svc data enable
+          sleep 15
+      - name: Subscribe only this isolated emulator
+        run: bash check.sh
+      - name: Await normal foreground
+        run: python3 qa.py normal
+      - name: Await urgent background
+        run: python3 qa.py urgent
+      - name: Remove temporary probe
+        if: always()
+        run: adb emu kill || true
+
