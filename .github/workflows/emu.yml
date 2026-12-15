@@ -28,14 +28,23 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx test
       - name: Boot Android API 35
         run: |
-          nohup emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot </dev/null >emu.log 2>&1 &
+          nohup emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -no-metrics </dev/null >emu.log 2>&1 &
           timeout 90 adb wait-for-device || { tail -20 emu.log; exit 1; }
           for i in {1..120}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
           adb shell svc wifi enable
           adb shell svc data enable
-          sleep 15
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell pm path com.google.android.gms
+          sleep 38
       - name: Subscribe only this isolated emulator
-        run: bash check.sh
+        run: |
+          bash check.sh || {
+            adb logcat -d -s FirebaseMessaging Firebase-Installations GCM | grep -Eo 'SERVICE_NOT_AVAILABLE|AUTHENTICATION_FAILED|PERMISSION_DENIED|BAD_CONFIG|FIS_AUTH_ERROR|TOO_MANY_REGISTRATIONS|UnknownHostException|SocketTimeoutException' | sort | uniq -c || true
+            exit 1
+          }
       - name: Await normal foreground
         run: python3 qa.py normal
       - name: Await urgent background
